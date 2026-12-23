@@ -1,6 +1,6 @@
 // Prepify Capture — background service worker.
 // Nothing is sent to any server of ours: captured experiences, questions, answers and discussions
-// are handed straight to the open Prepify tab, which keeps them only for that browser session.
+// are handed straight to the open Prepify tab, which saves them in that browser only.
 //
 // Research jobs, started from a signed-in Prepify page:
 //  * Tab sources (Glassdoor, AmbitionBox, Indeed, GeeksforGeeks): the company's pages open in a
@@ -287,20 +287,19 @@ async function runApiSource(site, company, uiTabId) {
   }
 }
 
-// Hands a manual capture to every open Prepify tab. Returns how many tabs received it.
+// Hands a manual capture to every open Prepify tab. Each answers whether it kept it (bridge.js); one yes is enough.
 async function sendToApp(payload) {
   const tabs = await chrome.tabs.query({ url: APP_URLS });
-  await Promise.all(tabs.map(t => chrome.tabs.sendMessage(t.id, { type: 'capture', payload }).catch(() => {})));
-  return tabs.length;
+  if (!tabs.length) return { ok: false, error: 'Open Prepify (localhost:5000) in a tab first' };
+  const answers = await Promise.all(tabs.map(t => chrome.tabs.sendMessage(t.id, { type: 'capture', payload }).catch(() => null)));
+  return answers.find(a => a && a.ok) || answers.find(a => a && a.error) || { ok: false, error: 'Reload your Prepify tab, then try again' };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tabId = sender.tab && sender.tab.id;
 
   if (msg.type === 'capture') {               // "Save to Prepify" button on a page
-    sendToApp(msg.payload).then(n => sendResponse(n
-      ? { ok: true }
-      : { ok: false, error: 'Open Prepify (localhost:5000) in a tab first' }));
+    sendToApp(msg.payload).then(sendResponse);
     return true;
   }
 
@@ -421,7 +420,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     : host.includes('indeed') ? 'Indeed' : host.includes('geeksforgeeks') ? 'GeeksforGeeks'
     : host.includes('reddit') ? 'Reddit' : host.includes('leetcode') ? 'LeetCode'
     : host.includes('prepinsta') ? 'PrepInsta' : host.includes('naukri') ? 'Code360' : host;
-  const n = await sendToApp({ source, url: info.pageUrl, questions: [{ text: info.selectionText.trim() }] });
-  const msg = n ? 'Sent to Prepify' : 'Open Prepify (localhost:5000) in a tab first';
+  const r = await sendToApp({ source, url: info.pageUrl, questions: [{ text: info.selectionText.trim() }] });
+  const msg = r.ok ? 'Saved to Prepify' : 'Prepify: ' + r.error;
   chrome.tabs.sendMessage(tab.id, { type: 'toast', text: msg }).catch(() => {});
 });

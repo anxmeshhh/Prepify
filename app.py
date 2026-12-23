@@ -3,8 +3,8 @@
 Stateless by design: there is no database. The server only
   * understands search queries (company, role, what the user wants), and
   * handles optional "Sign in with Google" for the Prepify session.
-Everything pulled from Glassdoor / AmbitionBox lives only in the user's browser tab
-(sessionStorage) and disappears when the tab is closed.
+Everything pulled from Glassdoor / AmbitionBox lives only in the user's own browser
+(static/store.js) until they delete it or sign out.
 """
 import os
 import re
@@ -105,21 +105,18 @@ def healthz():
     return jsonify({'ok': True})
 
 
-# ---------- first run on the person's own PC: who they are, and their own Groq key (setup_local.py) ----------
+# ---------- first run on the person's own PC: their own Groq key (setup_local.py) ----------
 import setup_local  # noqa: E402
 
-PROFILE_FILE = os.path.join(HOME_DIR, '.prepify-profile.json')
 SETTINGS_FILE = os.path.join(HOME_DIR, 'prepify-settings.txt')
 # where a pasted Groq key is saved: prepify-settings.txt in the shared app, .env in a developer copy
 ENV_FILE = SETTINGS_FILE if (FROZEN or os.path.exists(SETTINGS_FILE)) else os.path.join(HOME_DIR, '.env')
-if not PUBLIC_URL:
-    setup_local.sync_in_background(PROFILE_FILE)      # details saved while offline go to Supabase now
 if not os.environ.get('PYTEST_CURRENT_TEST') and 'pytest' not in sys.modules:
     site_index.warm()                                  # Code360 / PrepInsta indexes ready before the first pull
 
 
 def _local_only():
-    """Setup writes to this PC (the .env, the profile file), so it's only for a copy running on the user's own machine."""
+    """Setup writes to this PC (the settings file), so it's only for a copy running on the user's own machine."""
     if PUBLIC_URL:
         return jsonify({'error': 'Setup is only available when Prepify runs on your own computer.'}), 403
     return None
@@ -127,25 +124,7 @@ def _local_only():
 
 @app.route('/api/setup', methods=['GET'])
 def setup_status():
-    profile = setup_local.load_profile(PROFILE_FILE)
-    return jsonify({'local': not PUBLIC_URL, 'registered': bool(profile) or bool(PUBLIC_URL),
-                    'name': profile and profile.get('name'), 'email': profile and profile.get('email'),
-                    'synced': bool(profile and profile.get('synced')),
-                    'groq_key': ai.available(), 'version': setup_local.APP_VERSION})
-
-
-@app.route('/api/setup/profile', methods=['POST'])
-def setup_profile():
-    refused = _local_only()
-    if refused:
-        return refused
-    b = request.get_json(silent=True) or {}
-    try:
-        setup_local.save_profile(PROFILE_FILE, b.get('name'), b.get('email'))
-    except setup_local.SetupError as e:
-        return jsonify({'error': str(e)}), 400
-    synced = setup_local.sync_profile(PROFILE_FILE)     # if offline, it's retried at the next start
-    return jsonify({'ok': True, 'synced': synced})
+    return jsonify({'local': not PUBLIC_URL, 'groq_key': ai.available(), 'version': setup_local.APP_VERSION})
 
 
 @app.route('/api/setup/groq', methods=['POST'])

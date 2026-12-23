@@ -1,7 +1,5 @@
-/* Prepify: first run on the person's own PC.
-   1. A welcome from the team that asks for their name and Gmail (sent once to the team's user list).
-   2. Their own Groq API key for the AI features (saved only in this computer's settings).
-   Uses helpers from search.js ($, esc, getJson, toast, auth, rerender) at call time. */
+/* Prepify: first run on the person's own PC: their own Groq API key for the AI features (saved only in this
+   computer's settings). Uses helpers from search.js ($, esc, getJson, toast, auth, rerender) at call time. */
 
 const SETUP = { status: null };
 
@@ -21,56 +19,7 @@ function setupModal(id, html, { closable = false } = {}) {
   return el;
 }
 
-// ---------- 1. welcome ----------
-function openWelcome() {
-  const el = setupModal('welcome-modal', `
-    <form class="modal-box welcome-box" id="welcome-form" aria-labelledby="welcome-title" novalidate>
-      <h2 id="welcome-title">Hey, happy to know you're here!</h2>
-      <p class="modal-sub">A note from the people behind Prepify</p>
-      <div class="welcome-note">
-        <p>We're gang F-205, and we just want to know your name and Gmail for further processes.</p>
-        <p class="welcome-sign">~ Animesh</p>
-      </div>
-      <div class="field">
-        <label for="welcome-name">Your name</label>
-        <input id="welcome-name" name="name" autocomplete="name" maxlength="80" required />
-      </div>
-      <div class="field">
-        <label for="welcome-email">Gmail</label>
-        <input id="welcome-email" name="email" type="email" autocomplete="email" spellcheck="false" maxlength="254"
-               placeholder="you@gmail.com" required />
-      </div>
-      <p class="modal-note">Your name and email go to the Prepify team's user list. Your searches, everything you pull and your
-        API key stay on this computer.</p>
-      <div class="form-error hidden" id="welcome-error" role="alert"></div>
-      <div class="actions"><button class="btn primary" type="submit" id="welcome-go">Continue</button></div>
-    </form>`);
-  setTimeout(() => $('#welcome-name').focus(), 0);
-  $('#welcome-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const err = $('#welcome-error');
-    const btn = $('#welcome-go');
-    err.classList.add('hidden');
-    btn.disabled = true;
-    btn.textContent = 'Saving…';
-    const name = $('#welcome-name').value.trim();
-    try {
-      const email = $('#welcome-email').value.trim();
-      await getJson('/api/setup/profile', { method: 'POST', body: JSON.stringify({ name, email }) });
-      rememberProfile({ name, email });
-      el.remove();
-      toast(`Welcome to Prepify, ${name.split(' ')[0]}!`);
-      if (SETUP.status && !SETUP.status.groq_key) openGroqKey(true);
-    } catch (ex) {
-      err.textContent = ex.message;
-      err.classList.remove('hidden');
-      btn.disabled = false;
-      btn.textContent = 'Continue';
-    }
-  };
-}
-
-// ---------- 2. the person's own Groq key ----------
+// ---------- the person's own Groq key ----------
 function openGroqKey(firstRun = false) {
   const el = setupModal('groq-modal', `
     <form class="modal-box welcome-box" id="groq-form" aria-labelledby="groq-title" novalidate>
@@ -119,39 +68,15 @@ function openGroqKey(firstRun = false) {
   };
 }
 
-// ---------- remembered in this browser too ----------
-// Every copy of Prepify (the developer copy, a Prepify.exe in another folder) runs at localhost:5000, so the
-// browser remembers who filled in the welcome: another copy is told quietly instead of asking again.
-const PROFILE_KEY = 'prepify.profile';
-function rememberProfile(p) {
-  try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: p.name, email: p.email })); } catch (e) { /* storage blocked */ }
-}
-function rememberedProfile() {
-  try {
-    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
-    return p && p.name && p.email ? p : null;
-  } catch (e) { return null; }
-}
-
 // ---------- on start ----------
 async function checkSetup() {
+  try { localStorage.removeItem('prepify.profile'); } catch (e) { /* storage blocked */ }   // name and Gmail older versions kept
   try {
     SETUP.status = await getJson('/api/setup');
   } catch (e) {
     return;                                  // server unreachable: the page shows its own error
   }
   if (!SETUP.status.local) return;          // a hosted copy has no first-run setup
-  if (SETUP.status.registered && SETUP.status.name && SETUP.status.email) rememberProfile(SETUP.status);
-  if (!SETUP.status.registered) {
-    const known = rememberedProfile();
-    if (known) {
-      try {
-        await getJson('/api/setup/profile', { method: 'POST', body: JSON.stringify(known) });
-        SETUP.status.registered = true;
-      } catch (e) { /* refused (changed rules): ask below */ }
-    }
-    if (!SETUP.status.registered) { openWelcome(); return; }
-  }
   if (!SETUP.status.groq_key && !sessionStorageFlag('prepify.groq.asked')) openGroqKey(true);
 }
 

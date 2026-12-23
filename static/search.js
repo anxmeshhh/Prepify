@@ -414,7 +414,7 @@ function leaveAccount() {
   practice.mock = null;
   diag.active = false;
   $$('.modal').forEach(m => m.id === 'signin-modal' ? m.classList.add('hidden')
-    : ['welcome-modal', 'groq-modal'].includes(m.id) || m.remove());
+    : m.id === 'groq-modal' || m.remove());
   closeStore();
   renderAuth();
   rerender();
@@ -649,9 +649,10 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (m.type === 'capture') {                       // "Save to Prepify" pressed on a site page
-    if (!signedIn()) return;
-    addCapture(m.payload, lastData && companyName(lastData));
-    rerender();
+    const company = m.payload.company_name || (lastData && companyName(lastData));
+    const error = !signedIn() ? 'Sign in to Prepify first, then save again' : !company ? 'Search the company in Prepify first, then save again' : '';
+    if (!error) { addCapture(m.payload, company); rerender(); }
+    window.postMessage({ source: 'prepify-page', type: 'capture:result', id: m.id, ok: !error, error }, location.origin);
     return;
   }
   if (m.type !== 'research:update' || !signedIn()) return;
@@ -2000,7 +2001,7 @@ $('#home-research').onclick = async () => {
 // ---------- dialogs and the keyboard ----------
 const topDialog = () => [...$$('.modal:not(.hidden)')].at(-1) || null;
 const closeDialog = (el) => el.remove();
-// What Escape does in each dialog. The welcome isn't here: it has to be answered.
+// What Escape does in each dialog.
 const DIALOG_ESCAPE = {
   'ai-modal': closeAiConsent, 'jd-modal': closeJdModal, 'signin-modal': (el) => el.classList.add('hidden'),
   'login-modal': () => hideLoginPrompt(loginQueue[0].site), 'official-modal': closeDialog, 'groq-modal': closeDialog,

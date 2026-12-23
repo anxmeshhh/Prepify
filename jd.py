@@ -109,6 +109,26 @@ PREFERRED_INLINE = re.compile(r'\b(is a plus|a plus|an added advantage|an advant
                               r'is preferred|preferred but not|bonus|desirable)\b', re.I)
 
 
+# A paragraph this long is a JD pasted without its line breaks. Break it before each bullet, each "Heading:"
+# and each sentence, so the headings inside it are seen.
+LONG_LINE = 200
+INLINE_BREAKS = [
+    re.compile(r'\s+(?=[•●▪◦■▶✓✔➤]\s)'),
+    re.compile(r'\s+(?=[A-Z])(?P<head>(?i:' + '|'.join(p for _, p in SECTION_HEADINGS) + r')(?: and [a-z ]{1,40})?\s*:)'),
+    re.compile(r'(?<=[A-Za-z0-9)%+#]{2}[.!?;])(?<!\b[SJMD]r\.)(?<!\bMs\.)(?<!\bPvt\.)\s+(?=[A-Z])'),
+]
+
+
+def _unfold(text):
+    out = []
+    for line in text.split('\n'):
+        if len(line) > LONG_LINE:
+            for rx in INLINE_BREAKS:
+                line = rx.sub(lambda m: '\n' + (m.groupdict().get('head') or ''), line)
+        out.append(line)
+    return '\n'.join(out)
+
+
 def _heading_kind(line):
     clean = re.sub(r'[*#:_\-–—|•]+', ' ', line).strip().lower()
     if not clean or len(clean) > 60 or len(clean.split()) > 7:
@@ -424,6 +444,7 @@ def analyze(text, resume_text=None):
     chars = len(text)
     # runs of blanks add nothing, and thousands of them make the patterns below very slow
     text = re.sub(r'\n\s*\n', '\n\n', re.sub(r'[^\S\n]+', ' ', text.replace('\r\n', '\n').replace('\r', '\n')))
+    text = _unfold(text)
     lines = _lines(text)
     sections = split_sections(text)
     title = _title(lines, text)

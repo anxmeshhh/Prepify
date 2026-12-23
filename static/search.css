@@ -463,8 +463,6 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 .modal-box > .actions .btn, .feedback > .actions .btn { min-height: var(--control-h); padding: 10px 18px; }
 .ask-title { font-size: 16px; line-height: 1.5; }
 .login-steps b { color: var(--accent); }
-.welcome-note { border-left: 2px solid var(--accent); padding-left: 14px; font-size: 14px; }
-.welcome-sign { margin-top: 6px; color: var(--accent); font-weight: 700; }
 .ai-does, .ai-sends { font-size: 14px; }
 .ai-sends p { color: var(--muted); }
 .ai-note { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
