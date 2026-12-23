@@ -352,13 +352,22 @@ function renderAuth() {
 }
 
 function openSignin() {
+  document.body.appendChild($('#signin-modal'));      // above any dialog already open
   $('#signin-modal').classList.remove('hidden');
   const setup = !auth.clientId;
   $('#signin-setup').classList.toggle('hidden', !setup);
   $('#gsi-button').classList.toggle('hidden', setup);
   if (setup) return;
+  let tries = 0;
   const draw = () => {
-    if (!(window.google && google.accounts && google.accounts.id)) return setTimeout(draw, 300);
+    if ($('#signin-modal').classList.contains('hidden')) return;
+    if (!(window.google && google.accounts && google.accounts.id)) {
+      if (++tries === 25) {
+        $('#gsi-button').innerHTML = `<p class="form-error" role="alert">Google's sign-in button didn't load. Check the internet connection, turn off any VPN or ad blocker for this page, then reload it.</p>`;
+      }
+      return setTimeout(draw, 300);
+    }
+    if (tries >= 25) $('#gsi-button').innerHTML = '';
     google.accounts.id.initialize({ client_id: auth.clientId, callback: onCredential });
     google.accounts.id.renderButton($('#gsi-button'), { theme: 'filled_black', size: 'large', text: 'signin_with', shape: 'rectangular' });
   };
@@ -499,7 +508,27 @@ function pullSources(company, sites = PULLABLE) {
   if (!hasExtension()) { showExtensionNotice(); return; }
   viaExtension.forEach(site => { pulls[pullKey(company, site)] = { status: 'working', at: Date.now(), step: LOCATED_SITES.includes(site) ? 'finding the company page' : 'starting' }; });
   refreshBoxes();
+  setTimeout(expirePulls, PULL_STALE_MS + 1000);
   startExtensionPull(company, viaExtension);
+}
+
+// A pull that went silent (the extension was stopped) counts as timed out, so its tile can be clicked again.
+function expirePulls() {
+  const working = Object.values(pulls).filter(p => p.status === 'working');
+  const silent = working.filter(p => Date.now() - (p.at || 0) >= PULL_STALE_MS);
+  silent.forEach(p => { p.status = 'timeout'; });
+  if (silent.length) refreshBoxes();
+  if (working.length > silent.length) setTimeout(expirePulls, 10000);
+}
+
+// On a source's own page there is no tile to show how "Pull again" went.
+function syncPullAgain(site = null, status = null) {
+  const b = $('#refresh-src');
+  if (!b || !lastData) return;
+  const busy = pullRunning(companyName(lastData), b.dataset.src);
+  b.disabled = busy;
+  b.textContent = busy ? 'Pulling…' : 'Pull again';
+  if (site === b.dataset.src && RETRYABLE.includes(status)) toast(`${site}: ${STATUS_INFO[status].text.toLowerCase()}. What you already have is kept.`);
 }
 
 // Code360 and PrepInsta file companies under names that can't be guessed (TCS is tata-consultancy-services),
@@ -544,6 +573,7 @@ async function pullFromServer(company, site) {
     pulls[key] = { status: any ? 'done' : 'empty', added };
     noteDiag(site, any ? 'done' : 'empty', { added });
     rerender();
+    syncPullAgain(site, pulls[key].status);
   } catch (e) {
     if (pulls[key] !== run) return;
     const needsUrl = site === 'Official' && !!(e.body && e.body.needs_url);
@@ -551,6 +581,7 @@ async function pullFromServer(company, site) {
     pulls[key] = { status: needsUrl ? 'needs-url' : 'error', detail: why || (needsUrl ? null : e.message), tried: e.body && e.body.tried };
     noteDiag(site, needsUrl ? 'needs-url' : 'error', { detail: e.message });
     refreshBoxes();
+    syncPullAgain(site, pulls[key].status);
     if (needsUrl) askOfficialLink(company, why, e.body && e.body.tried);
   }
 }
@@ -646,6 +677,7 @@ window.addEventListener('message', (e) => {
   pulls[pullKey(m.company, m.site)] = { status: m.status, step: m.step, added, detail: m.detail, at: Date.now() };
   if (m.status !== 'working') noteDiag(m.site, m.status, { added, detail: m.detail, outline: m.outline });
   m.status === 'done' ? rerender() : refreshBoxes();
+  syncPullAgain(m.site, m.status);
 });
 
 // ---------- sign-in prompt: a source needs the user to sign in (or pass a check) first ----------
@@ -726,7 +758,7 @@ function toast(text) {
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove('show'), 4000);
+  toast.timer = setTimeout(() => t.classList.remove('show'), Math.max(4000, text.length * 80));    // long enough to read
 }
 
 // ---------- source check: pull every source, time it, report exactly what happened ----------
@@ -1022,6 +1054,8 @@ document.addEventListener('click', (e) => {
 window.addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
   const q = params.get('q');
+  practice.mock = null;                    // its questions belong to the page being left
+  closePractice();
   q ? go(q, false, params.get('src')) : showHome();
 });
 
@@ -1046,7 +1080,9 @@ function buildData() {
            role_matched: roleMatched };
 }
 
+let searchRun = 0;
 async function runSearch(q, src) {
+  const run = ++searchRun;                 // a newer search takes over: an older reply must not replace it
   $('#home').classList.add('hidden');
   $('#results').classList.remove('hidden');
   $('#top-q').value = q;
@@ -1054,32 +1090,67 @@ async function runSearch(q, src) {
   document.title = q + ' - Prepify';
   try {
     if (!lastParsed || lastParsed.query !== q) {
+      lastParsed = null;
       $('#understood').textContent = 'Searching…';
       $('#report').innerHTML = '';
       $('#panel').innerHTML = '';
       const known = Object.values(store.companies).map(c => c.name);
       const qs = 'q=' + encodeURIComponent(q) + known.map(k => '&known=' + encodeURIComponent(k)).join('');
-      lastParsed = await getJson('/api/parse?' + qs);
-      if (aiReady() && aiWantsParse(lastParsed.parsed)) {
+      let read = await getJson('/api/parse?' + qs);
+      if (run !== searchRun) return;
+      if (aiReady() && aiWantsParse(read.parsed)) {
         $('#understood').textContent = 'Reading your search with AI…';
-        lastParsed = await aiParse(lastParsed);
+        read = await aiParse(read);
+        if (run !== searchRun) return;
       }
+      lastParsed = read;
     }
     rerender(src);
     window.scrollTo(0, 0);
   } catch (e) {
+    if (run !== searchRun) return;
     $('#understood').textContent = '';
     $('#report').innerHTML = `<div class="empty"><h3>Search failed</h3>${esc(e.message)}</div>`;
   }
 }
 
-function rerender(src = currentSrc()) {
+// A re-render because data arrived must not take what the person is typing, filtering or reading.
+function keepScreen() {
+  const active = document.activeElement;
+  const caret = active && active.selectionStart;
+  const typed = [...$$('#results input[id]')].filter(i => i.id !== 'top-q' && i.type !== 'checkbox' && i.value !== i.defaultValue).map(i => [i.id, i.value]);
+  const editing = $('#u-form') && !$('#u-form').classList.contains('hidden');
+  const notices = [...$$('#report > .notice[id]')];
+  const open = [...$$('#report details')].map(x => x.open);
+  const chip = $('#tab-body button.chip-btn.active');
+  const by = chip && ['subject', 'outcome', 'level'].find(k => chip.dataset[k]);
+  return () => {
+    $('#report').prepend(...notices);
+    const details = [...$$('#report details')];
+    if (details.length === open.length) details.forEach((x, i) => { x.open = open[i]; });
+    const same = by && [...$$('#tab-body button.chip-btn')].find(b => b.dataset[by] === chip.dataset[by]);
+    if (same) same.click();
+    if (editing && $('#u-form')) $('#u-form').classList.remove('hidden');
+    typed.forEach(([id, value]) => {
+      const box = document.getElementById(id);
+      if (box) { box.value = value; box.dispatchEvent(new Event('input')); }
+    });
+    const again = active && active.id && !active.isConnected && document.getElementById(active.id);
+    if (again) { again.focus({ preventScroll: true }); if (typeof caret === 'number' && again.setSelectionRange) again.setSelectionRange(caret, caret); }
+  };
+}
+
+// src is given only when moving to another page; without it the current page is redrawn in place.
+function rerender(src) {
   renderSaved();
   if (!lastParsed || $('#results').classList.contains('hidden')) return;
+  const restore = src === undefined ? keepScreen() : null;
+  if (src === undefined) src = currentSrc();
   lastData = buildData();
   if (src === 'JD' && jdNow()) renderJdPage(lastData);
   else if (!signedIn()) renderGuest(lastData);
   else render(lastData, src);
+  if (restore) restore();
   aiSchedule();
 }
 
@@ -1325,6 +1396,7 @@ function renderDashboard(d, groups) {
   $('#report').innerHTML = html;
   wireDashHead(name);
   wireBrief(d);
+  wireAsk();
   wireCards(name);
   wireJdBanner(d);
   wireAiStrip();
@@ -1462,6 +1534,7 @@ function wireCards(name) {
 // re-render just the boxes (keeps scroll position)
 function refreshBoxes() {
   if (!lastData || !signedIn()) return;
+  syncPullAgain();
   const box = $('#sources');
   if (!box) return;
   const name = companyName(lastData);
@@ -1541,7 +1614,8 @@ function renderSourcePage(d, g, groups) {
 
   $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   const rb = $('#refresh-src');
-  if (rb) rb.onclick = () => { pullSources(name, [rb.dataset.src]); rb.textContent = 'Pulling…'; rb.disabled = true; };
+  if (rb) rb.onclick = () => pullSources(name, [rb.dataset.src]);
+  syncPullAgain();
   showTab(tab);
   wirePdf();
 }
@@ -1810,18 +1884,47 @@ $('#home-research').onclick = async () => {
   const q = $('#home-q').value.trim();
   if (!q) { $('#home-q').focus(); return; }
   await go(q);
-  if (signedIn() && lastData && lastData.parsed.company) pullSources(companyName(lastData));
+  if (signedIn() && lastParsed && lastParsed.query === q && lastData.parsed.company) pullSources(companyName(lastData));
 };
 
-// "/" focuses the search box
+// ---------- dialogs and the keyboard ----------
+const topDialog = () => [...$$('.modal:not(.hidden)')].at(-1) || null;
+const closeDialog = (el) => el.remove();
+// What Escape does in each dialog. The welcome isn't here: it has to be answered.
+const DIALOG_ESCAPE = {
+  'ai-modal': closeAiConsent, 'jd-modal': closeJdModal, 'signin-modal': (el) => el.classList.add('hidden'),
+  'login-modal': () => hideLoginPrompt(loginQueue[0].site), 'official-modal': closeDialog, 'groq-modal': closeDialog,
+  'save-modal': closeDialog, 'diag-modal': () => { diag.active = false; renderDiag(); },
+  'practice-modal': () => { if (practice.mock) finishMock(); else closePractice(); }
+};
+const dialogStops = (el) => [...el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, iframe')]
+  .filter(x => x.offsetParent !== null);
+
+// Opening a dialog moves the focus into it; closing it gives the focus back to what opened it.
+let dialogShown = null;
+let dialogOpener = null;
+new MutationObserver(() => {
+  const top = topDialog();
+  if (top === dialogShown) return;
+  const was = dialogShown;
+  if (!was) dialogOpener = document.activeElement;
+  dialogShown = top;
+  const at = document.activeElement;
+  if (top) { if (!top.contains(at)) (dialogStops(top)[0] || top).focus(); }
+  else if ((at === document.body || was.contains(at)) && dialogOpener && dialogOpener.isConnected) dialogOpener.focus();
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if ($('#ai-modal')) { closeAiConsent(); return; }     // the top dialog only
-    $('#signin-modal').classList.add('hidden');
-    closeJdModal();
-    if (loginQueue[0]) hideLoginPrompt(loginQueue[0].site);
+  const dialog = topDialog();
+  if (dialog && e.key === 'Escape' && DIALOG_ESCAPE[dialog.id]) DIALOG_ESCAPE[dialog.id](dialog);
+  if (dialog && e.key === 'Tab') {                 // stay inside the dialog
+    const stops = dialogStops(dialog);
+    const i = stops.indexOf(document.activeElement);
+    const next = i < 0 ? 0 : e.shiftKey ? (i === 0 ? stops.length - 1 : -1) : (i === stops.length - 1 ? 0 : -1);
+    if (stops.length && next >= 0) { e.preventDefault(); stops[next].focus(); }
   }
-  if (e.key !== '/' || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  // "/" focuses the search box
+  if (dialog || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
   e.preventDefault();
   const box = $('#results').classList.contains('hidden') ? $('#home-q') : $('#top-q');
   box.focus(); box.select();

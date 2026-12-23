@@ -228,6 +228,7 @@ async function aiTidy(key, manual = false) {
   aiRefreshStrip();
   try {
     for (let i = 0; i < todo.length; i += AI_BATCH) {
+      if (!aiReady() || store.companies[key] !== c) break;      // turned off, deleted or signed out: send nothing more
       const chunk = todo.slice(i, i + AI_BATCH);
       const reps = Object.entries(c.ai.tags).filter(([k, a]) => a.k !== false && a.g === k).slice(-150);
       const r = await getJson('/api/ai/questions', {
@@ -297,7 +298,7 @@ function aiStripHtml(d) {
   if (st.status === 'paused' && sum.tidied < sum.total) {
     const n = sum.total - sum.tidied;
     return `<div class="ai-strip" id="ai-strip">${mark}
-      <div class="ai-strip-text"><b>Tidying paused to save your AI budget</b><span>${plural(n, 'question')} not tidied yet. Automatic tidying stops when less than 40% of today's budget is left.</span></div>
+      <div class="ai-strip-text"><b>Tidying paused to save your AI budget</b><span>${plural(n, 'question')} not tidied yet. ${esc(st.error)}</span></div>
       <div class="ai-strip-actions"><button class="btn small" data-ai-retry>Tidy now <span class="cost">· ~${fmtTokens(500 + 70 * n)} tokens</span></button></div>
     </div>`;
   }

@@ -25,7 +25,7 @@ function aiActionButton(attr, label, cost, cls = 'btn') {
   if (!aiOn()) return `<button class="${cls}" type="button" data-ai-turn-on>Turn on AI assist to ${label.charAt(0).toLowerCase() + label.slice(1)}</button>`;
   const left = auth.ai && auth.ai.tokens && auth.ai.tokens.user_left;
   const short = left !== undefined && left !== null && left < cost * 1.5;
-  return `<button class="${cls}" type="button" ${attr} ${short ? 'disabled title="Not enough of today\'s AI budget left"' : ''}>${esc(label)} <span class="cost">· ${costLabel(cost)}</span></button>`;
+  return `<button class="${cls}" type="button" ${attr} ${short ? 'disabled' : ''}>${esc(label)} <span class="cost">· ${short ? "not enough of today's AI budget left" : costLabel(cost)}</span></button>`;
 }
 
 function wireAiTurnOn() {
@@ -213,6 +213,7 @@ function wireAiAnswers() {
   $$('[data-ai-answer-batch]').forEach(b => b.onclick = () => {
     const items = [...$$('[data-ai-answer]')].filter(x => !x.closest('.hidden')).slice(0, 5)
       .map(x => ({ key: x.dataset.aiAnswer, text: x.dataset.q }));
+    if (!items.length) { toast('None of the questions shown need an answer.'); return; }
     writeAnswers(items, b);
   });
 }
@@ -281,6 +282,7 @@ function wireResumeCoach(d) {
               skills: a.skills.filter(s => s.level !== 'mentioned').map(s => ({ name: s.name, level: s.level })),
               responsibilities: a.responsibilities },
         resume_text: jd.resumeText });
+      if (jdNow() !== jd) return;                    // the JD was replaced or removed meanwhile
       jd.aiResume = { data: r, hash: resumeHash(jd), at: new Date().toISOString() };
       saveStore();
       renderJdPage(d);

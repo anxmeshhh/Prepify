@@ -157,6 +157,7 @@ function closeJdModal() {
 async function submitJd() {
   const err = $('#jd-error');
   const btn = $('#jd-go');
+  const form = $('#jd-form');
   const fd = new FormData();
   const jdFile = $('#jd-file').files[0];
   const jdText = $('#jd-text').value.trim();
@@ -178,15 +179,20 @@ async function submitJd() {
     const res = await fetch('/api/jd', { method: 'POST', body: fd });
     const body = await res.json().catch(() => ({}));
     aiNoteStatus(body.ai);
+    if (!form.isConnected || $('#jd-modal').classList.contains('hidden')) return;      // cancelled meanwhile: keep the JD there was
     if (!res.ok) throw new Error(body.error || `The server said ${res.status}`);
     if (body.ai_error) toast(`AI assist couldn't read the JD, so Prepify used the standard reading. ${body.ai_error}`);
+    const before = jdNow();
+    const text = jdFile ? (body.text || null) : jdText;
+    const same = before && text && before.text === text;     // only the resume changed: progress stays
     store.jd = {
       analysis: body.analysis,
-      text: jdFile ? (body.text || null) : jdText,
-      schedule: jdNow() && jdNow().schedule,      // a replaced JD keeps the interview date
+      text,
+      schedule: before ? before.schedule : undefined,      // a replaced JD keeps the interview date
       resumeText: rFile ? (body.resume_text || null) : (rText || null),
       created_at: new Date().toISOString(),
-      done: {}
+      done: same ? before.done : {},
+      aiResume: same ? before.aiResume : undefined
     };
     saveStore();
     renderJdConfirm($('#jd-modal'));
