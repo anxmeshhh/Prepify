@@ -1055,8 +1055,8 @@ def company_brief(company, role, experiences, questions):
     if not lines and not qlines:
         raise AIError('There is nothing pulled for this company yet to write a brief from.')
     flagged = screen(lines + qlines)
+    qlines = [t for i, t in enumerate(qlines, len(lines)) if i not in flagged]      # before lines gets shorter
     lines = [t for i, t in enumerate(lines) if i not in flagged]
-    qlines = [t for i, t in enumerate(qlines) if i + len(lines) not in flagged]
     content = (f'Company: {company}\nRole searched: {role or "any"}\n\nExperiences ({len(lines)}):\n\n' + '\n\n'.join(lines)
                + f'\n\nQuestions reported ({len(qlines)}):\n' + '\n'.join(qlines))
     a, model = _call(BRIEF_SYSTEM, content, BRIEF_SCHEMA, effort='low', max_tokens=2500)
@@ -1323,8 +1323,8 @@ def ask_results(company, question, experiences, questions):
     if not lines and not qlines:
         raise AIError('Nothing pulled matches that question yet. Pull more sources, or ask about something else.')
     flagged = screen(lines + qlines)
+    qlines = [t for i, t in enumerate(qlines, len(lines)) if i not in flagged]      # before lines gets shorter
     lines = [t for i, t in enumerate(lines) if i not in flagged]
-    qlines = [t for i, t in enumerate(qlines) if i + len(lines) not in flagged]
     content = (f'Company: {_cut(company, 80)}\nCandidate question: {question}\n\nExperiences ({len(lines)}):\n\n'
                + '\n\n'.join(lines) + f'\n\nQuestions reported ({len(qlines)}):\n' + '\n'.join(qlines))
     a, model = _call(ASK_SYSTEM, content, ASK_SCHEMA, effort='low', max_tokens=1200)
