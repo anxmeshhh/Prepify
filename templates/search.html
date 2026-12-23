@@ -31,6 +31,8 @@
         <button type="button" id="home-jd" class="btn">Add job description</button>
       </div>
 
+      <section id="saved" class="saved hidden" aria-label="Saved prep"></section>
+
       <p class="promo" id="mode-line"></p>
       <p class="offered">Try:
         <button class="example" type="button">Target Corporation interview questions</button>
@@ -77,12 +79,13 @@
           authorised JavaScript origin <code>http://localhost:5000</code>), then start Prepify with
           <code>GOOGLE_CLIENT_ID=&lt;your id&gt;</code>.</p>
       </div>
-      <p class="modal-note">Prepify keeps only your name and email for this browser session. It never sees your Glassdoor or AmbitionBox password, and nothing you pull is stored on a server.</p>
+      <p class="modal-note">Prepify's sign-in keeps only your name and email, and never sees your Glassdoor or AmbitionBox password. What you pull is saved in this browser, on this computer, not on a server. Signing out erases it.</p>
       <button class="btn" id="signin-close">Close</button>
     </div>
   </div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="/static/store.js"></script>
   <script src="/static/setup.js"></script>
   <script src="/static/ai.js"></script>
   <script src="/static/prep.js"></script>

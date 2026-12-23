@@ -3,7 +3,7 @@
    - Model answers: AI-written answers for questions that came without one, clearly labelled.
    - Resume coach: a deeper resume match; the resume is sent only when the user asks for this.
    - Prep schedule: a day-by-day plan up to the interview date. Built here in the browser, no AI, no tokens.
-   Every AI action runs only on a click, shows its rough cost first, and is kept in the tab so it's never paid twice.
+   Every AI action runs only on a click, shows its rough cost first, and is saved so it's never paid twice.
    Uses helpers from search.js, jd.js and ai.js at call time. */
 
 // Typical token cost of each action, for the labels on the buttons (the server enforces the real budget).
@@ -241,7 +241,7 @@ function resumeCoachHtml() {
       <h2>Deeper match with AI</h2>
       <p class="sub">Talking points for each skill you share with the JD, interview stories built from your own experience,
         sharper resume lines, and an honest plan for the gaps.</p>
-      <p class="coach-privacy">This sends your resume and the JD's skills to ${esc(aiProvider())} once. Nothing is stored.</p>
+      <p class="coach-privacy">This sends your resume and the JD's skills to ${esc(aiProvider())} once. The result is saved with your job description in this browser.</p>
       ${aiActionButton('data-coach-make', 'Get the deeper match', AI_COST.resume, 'btn primary')}
     </section>`;
   }

@@ -5,7 +5,7 @@
    - Ask about your results: a question answered only from the experiences and questions you pulled, with a
      source on every point.
    AI runs only when you click, with its rough cost shown, and the server never charges twice for the same
-   request. Feedback and answers are kept in this tab. Uses helpers from search.js, ai.js, prep.js and jd.js. */
+   request. Feedback and answers are saved with the company (store.js). Uses helpers from search.js, ai.js, prep.js and jd.js. */
 
 Object.assign(AI_COST, { feedback: 1000, ask: 3000 });     // measured on Groq (about 860 and 2,800), rounded up
 const MOCK_SIZE = 5;
@@ -74,7 +74,13 @@ function openPractice(q) {
   document.body.appendChild(el);
   el.addEventListener('click', (e) => { if (e.target === el && !m) closePractice(); });
   const box = el.querySelector('#practice-answer');
-  box.addEventListener('input', () => { c.ai.practice[key] = { ...(c.ai.practice[key] || {}), answer: box.value }; saveStore(); });
+  box.addEventListener('input', () => {
+    const now = aiEntry();                         // not `c`: the person may have signed in again since
+    if (!now) return;
+    now.ai.practice = now.ai.practice || {};
+    now.ai.practice[key] = { ...(now.ai.practice[key] || {}), answer: box.value };
+    saveStore();
+  });
   el.querySelector('[data-practice-close]').onclick = () => (m ? finishMock() : closePractice());
   const skip = el.querySelector('[data-practice-skip]');
   if (skip) skip.onclick = () => nextMock(null);

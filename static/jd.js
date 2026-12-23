@@ -1,6 +1,6 @@
 /* Prepify: job description analysis.
-   The JD (and optional resume) is analysed by the server and the result kept in this tab only,
-   next to the pulled interview data. Uses helpers from search.js ($, esc, store, go...) at call time. */
+   The JD (and optional resume) is analysed by the server, which keeps nothing; the text and the result are
+   saved in this browser next to the pulled interview data (store.js). Uses helpers from search.js ($, esc, store, go...) at call time. */
 
 const JD_LEVEL = { required: 'Required', expected: 'Expected', preferred: 'Nice to have', mentioned: 'Mentioned' };
 const JD_TABS = [
@@ -125,7 +125,8 @@ function openJdModal(step = 'input') {
           <label class="file-btn"><input type="file" id="resume-file" accept="${JD_ACCEPT}" />Upload resume</label></div>
         <div class="file-name hidden" id="resume-file-name"></div>
         <textarea id="resume-text" name="resume" rows="5" autocomplete="off" placeholder="Paste your resume text here, or upload the file…">${esc((jd && jd.resumeText) || '')}</textarea>
-        <p class="note">Used only to show which JD skills your resume covers. Kept in this tab, like everything else.</p>
+        <p class="note">Used only to compare with the JD. ${signedIn() ? 'Its text is saved with the job description in this browser, on this computer, until you remove the job description or sign out.'
+          : 'As a guest it stays in this tab until you close it. If you sign in, it is saved in this browser with the job description.'}</p>
       </details>
       ${aiJdNoteHtml()}
 
@@ -417,7 +418,7 @@ function jdTabBody(k, d, ctx) {
         <span><b>${prog.done}</b> of ${plural(prog.total, 'topic')} done</span>
         ${prog.done ? '<button class="linkbtn danger" data-plan-reset>Reset</button>' : ''}
       </div>
-      <p class="sub">Ordered by what the JD stresses and what candidates were actually asked. Tick topics off as you go; progress stays in this tab.</p>
+      <p class="sub">Ordered by what the JD stresses and what candidates were actually asked. Tick topics off as you go; ${signedIn() ? 'your progress is saved' : 'as a guest, your progress is gone when you close this tab'}.</p>
       ${scheduleHtml(d)}
       ${tiers.map(([tier, items]) => `
         <section class="section">

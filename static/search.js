@@ -1,5 +1,5 @@
 // Prepify search page.
-// No database: everything pulled lives in this tab's sessionStorage and is gone when the tab closes.
+// Everything pulled is kept in this browser, on the person's own PC, until they delete it or sign out (store.js).
 // Guests get links only; signing in (Google) unlocks pulling sources into Prepify.
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
@@ -27,6 +27,7 @@ async function getJson(url, opts = {}) {
     const err = new Error(body.error || `HTTP ${res.status}`);
     err.status = res.status;
     err.body = body;
+    if (res.status === 401 && !url.startsWith('/api/auth/')) signInEnded();
     throw err;
   }
   return body;
@@ -77,7 +78,7 @@ const SITES = {
   }
 };
 const PULLABLE = Object.keys(SITES).filter(k => !SITES[k].linkOnly);
-const OFFICIAL_LINKS = {};          // company (lower case) -> careers link the user added this session
+const OFFICIAL_LINKS = {};          // company (lower case) -> careers link the user added (until reload)
 const GOOGLE = {
   mark: 'g', color: 'var(--purple)', host: 'google.com',
   url: (n) => `https://www.google.com/search?q=${encodeURIComponent(n + ' interview questions experience')}`
@@ -202,22 +203,6 @@ function practiceLinks(q) {
     <a href="${gfg}" target="_blank" rel="noopener noreferrer">Search GeeksforGeeks ↗</a></div>`;
 }
 
-// ---------- session store (this tab only) ----------
-const STORE_KEY = 'prepify.session.v1';
-function loadStore() {
-  try { return JSON.parse(sessionStorage.getItem(STORE_KEY)) || { companies: {} }; }
-  catch (e) { return { companies: {} }; }
-}
-let store = loadStore();
-function saveStore() {
-  try { sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* storage full or blocked */ }
-}
-function clearStore() {
-  store = { companies: {} };
-  ai.state = {};
-  try { sessionStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
-}
-
 // ---------- the same thing is stored once ----------
 // Pulling again, retrying, parallel article tabs and the same page reached by two links all deliver items
 // that are already here, often with small differences: "Q1." numbering, case, spacing, punctuation, a
@@ -256,6 +241,7 @@ function mergeExperience(into, x) {
 // needs re-pulling.
 function normalizeStore() {
   Object.values(store.companies).forEach(c => {
+    c.ai = c.ai || { tags: {} };            // here, so that only opening a company never counts as a change
     const qs = new Map();
     cleanQuestions(c.questions).forEach(q => {
       const k = q.source + '|' + dupKey(q.text);
@@ -278,7 +264,6 @@ function normalizeStore() {
   });
   saveStore();
 }
-normalizeStore();
 
 // Adds what the extension captured. Each question, review and experience is kept once per site (see dupKey);
 // a repeat adds only what is new (an answer, a longer text). Returns how many new items were added.
@@ -286,7 +271,7 @@ function addCapture(payload, fallbackCompany) {
   const name = (payload.company_name || fallbackCompany || '').trim();
   if (!name) return 0;
   const key = name.toLowerCase();
-  const c = store.companies[key] || (store.companies[key] = { name, questions: [], reviews: [] });
+  const c = store.companies[key] || (store.companies[key] = { name, questions: [], reviews: [], ai: { tags: {} } });
   c.experiences = c.experiences || [];
   c.official = c.official || [];
   const src = payload.source || 'Unknown';
@@ -346,6 +331,7 @@ async function loadAuth() {
     auth.sources = r.sources || {};
     auth.ai = r.ai || null;
   } catch (e) { /* server offline: stay guest */ }
+  if (auth.user) await openStore(auth.user.email);      // saved prep is read only once we know whose it is
   auth.ready = true;
   renderAuth();
 }
@@ -353,14 +339,14 @@ async function loadAuth() {
 function renderAuth() {
   $$('[data-auth]').forEach(el => {
     el.innerHTML = auth.user
-      ? `<span class="user" title="${esc(auth.user.email)}">${esc(auth.user.name)}</span><button class="linkbtn" data-signout>Sign out</button>`
+      ? `<span class="user" title="${esc(auth.user.email)}">${esc(auth.user.name)}</span><button class="linkbtn danger" data-signout title="Signing out erases your saved prep from this browser">Sign out</button>`
       : `<span class="guest-tag">Guest</span><button class="btn small" data-signin>Sign in</button>`;
   });
   $$('[data-signin]').forEach(b => b.onclick = openSignin);
-  $$('[data-signout]').forEach(b => b.onclick = signOut);
+  $$('[data-signout]').forEach(b => confirmClick(b, signOut, 'Erase and sign out'));
   $('#mode-line').innerHTML = auth.user
-    ? `<span>Signed in as <b>${esc(auth.user.name)}</b>. Pulled data stays in this tab only and is gone when you close it.</span>`
-    : `<span>Guest mode shows links only. Sign in with Google to pull questions, answers and experiences into Prepify.</span>
+    ? `<span>Signed in as <b>${esc(auth.user.name)}</b>. Your prep is saved in this browser, on this computer, until you delete it or sign out.</span>`
+    : `<span>Guest mode shows links only. Sign in with Google to pull questions, answers and experiences into Prepify, or to get back to prep you saved here.</span>
        <button class="linkbtn accent" data-signin>Sign in with Google</button>`;
   $$('#mode-line [data-signin]').forEach(b => b.onclick = openSignin);
 }
@@ -382,8 +368,11 @@ function openSignin() {
 async function onCredential(resp) {
   try {
     const r = await getJson('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential: resp.credential }) });
+    if (saved.last && saved.last !== r.user.email) leaveAccount();     // someone else: nothing of the last person stays
     auth.user = r.user;
     try { auth.ai = (await getJson('/api/auth/config')).ai || auth.ai; } catch (e) { /* keep what we had */ }
+    await openStore(auth.user.email);
+    saved.channel.postMessage({ type: 'account', owner: auth.user.email });
     $('#signin-modal').classList.add('hidden');
     renderAuth();
     rerender();
@@ -393,13 +382,84 @@ async function onCredential(resp) {
   }
 }
 
+// Signing out erases the saved prep first (shared PCs), then tells the other Prepify tabs.
 async function signOut() {
-  try { await getJson('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+  const owner = saved.owner;
+  let erased = true;
+  leaveAccount();                                  // off the screen at once
+  try { await wipeStore(owner); } catch (e) { erased = false; }
+  try { await getJson('/api/auth/logout', { method: 'POST' }); } catch (e) { /* server stopped: nothing left to sign out of */ }
+  saved.channel.postMessage({ type: 'account', owner: null });
+  toast(erased ? 'Signed out. Your saved prep was erased from this browser.'
+    : "Signed out, but the browser didn't let Prepify erase your saved prep. Sign in and out again, or clear this site's data in the browser settings.");
+}
+
+// Takes everything of the account off this tab's screen; what is saved is not touched.
+function leaveAccount() {
   auth.user = null;
-  clearStore();                              // signing out also wipes everything pulled in this tab
-  Object.keys(pulls).forEach(k => delete pulls[k]);
+  ai.state = {};
+  dropPulls();
+  loginQueue.length = 0;
+  practice.mock = null;
+  diag.active = false;
+  $$('.modal').forEach(m => m.id === 'signin-modal' ? m.classList.add('hidden')
+    : ['welcome-modal', 'groq-modal'].includes(m.id) || m.remove());
+  closeStore();
   renderAuth();
   rerender();
+}
+
+// Someone signed in or out in another tab: ask the server who is signed in now and show only their prep.
+async function recheckAccount() {
+  leaveAccount();
+  await loadAuth();
+  rerender();
+}
+
+// The server no longer knows us (Prepify was restarted, or the sign-in ran out) although nobody signed out.
+// Show the sign-in button instead of leaving "Sign out", which would erase everything, as the only way on.
+async function signInEnded() {
+  if (!signedIn()) return;
+  await flushStore();
+  if (!signedIn() || saved.problem) return;        // unsaved work exists only on this screen: leave it there
+  auth.user = null;
+  closeStore();
+  renderAuth();
+  rerender();
+  toast('Your sign-in ran out. Your prep is still saved: sign in again to see it.');
+}
+
+// The browser going back to a page it kept in memory: the account may have changed meanwhile.
+window.addEventListener('pageshow', (e) => { if (e.persisted) recheckAccount(); });
+window.addEventListener('pagehide', keepUnsaved);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (saved.timer) flushStore(); }
+  else if (saved.stale) { saved.stale = false; rerender(); }
+});
+
+// Records another tab changed or deleted (called by store.js).
+function onStoreChanged(ids) {
+  ids.forEach(id => { if (id !== 'jd' && !getRecord(store, id)) dropPulls(id.slice(2)); });
+  if (document.hidden) saved.stale = true; else rerender();
+}
+
+// Saving failed (called by store.js, once until saving works again).
+function onSaveProblem(e) {
+  const full = !e || e.name === 'QuotaExceededError';
+  const el = setupModal('save-modal', `
+    <div class="modal-box">
+      <h2 id="save-title">${full ? 'No space left to save your prep' : "Prepify couldn't save your prep"}</h2>
+      <p class="modal-sub">Everything on screen still works, but <b>anything new will be lost when you close this tab</b>.</p>
+      <ol class="login-steps">
+        ${full ? '<li>Free some space on this computer, or delete companies you no longer need on the Prepify home page.</li>'
+          : '<li>Check that the browser allows this site to store data, and that this is not a private window.</li>'}
+        <li>Keep this tab open. Prepify tries again each time something changes.</li>
+        <li>To keep a copy now, open the company and click <b>Download PDF</b>.</li>
+      </ol>
+      <div class="login-actions"><button class="btn primary" type="button" data-close>OK</button></div>
+    </div>`, { closable: true });
+  el.setAttribute('aria-labelledby', 'save-title');
+  el.querySelector('[data-close]').onclick = () => el.remove();
 }
 
 $('#signin-close').onclick = () => $('#signin-modal').classList.add('hidden');
@@ -408,6 +468,15 @@ $('#signin-modal').onclick = (e) => { if (e.target.id === 'signin-modal') $('#si
 // ---------- pulling sources into Prepify (signed-in only, via the Prepify Capture extension) ----------
 const pulls = {};                       // `${company}|${site}` -> { status, step, added }
 const pullKey = (company, site) => `${company.toLowerCase()}|${site}`;
+// Pulls still running when their company was deleted or the person signed out: their results are thrown away.
+const droppedPulls = new Set();
+function dropPulls(companyKey = null) {
+  Object.keys(pulls).forEach(k => {
+    if (companyKey !== null && !k.startsWith(companyKey + '|')) return;
+    if (pulls[k].status === 'working') droppedPulls.add(k);
+    delete pulls[k];
+  });
+}
 const hasExtension = () => !!document.documentElement.dataset.prepifyExt;
 
 // A pull still running for a site is not started again (double clicks, "Pull all" while one runs);
@@ -422,6 +491,7 @@ function pullSources(company, sites = PULLABLE) {
   if (!signedIn()) { openSignin(); return; }
   sites = sites.filter(s => SITES[s] && !SITES[s].linkOnly && !pullRunning(company, s));
   if (!sites.length) { toast('Those sources are already being pulled.'); return; }
+  sites.forEach(s => droppedPulls.delete(pullKey(company, s)));
   const viaServer = sites.filter(s => s === 'Official' || (s === 'Reddit' && auth.sources.reddit_api));
   const viaExtension = sites.filter(s => !viaServer.includes(s));
   viaServer.forEach(s => pullFromServer(company, s));
@@ -445,6 +515,7 @@ async function startExtensionPull(company, sites) {
   await Promise.all(sites.filter(s => LOCATED_SITES.includes(s)).map(async (site) => {
     try {
       const r = await getJson(`/api/sources/locate?site=${encodeURIComponent(site)}&company=${encodeURIComponent(company)}`);
+      if (droppedPulls.has(pullKey(company, site))) return;
       if (!r.covered) {
         pulls[pullKey(company, site)] = { status: 'not-covered', detail: r.message };
         noteDiag(site, 'not-found', { detail: r.message });
@@ -461,18 +532,20 @@ async function startExtensionPull(company, sites) {
 // Sources the Prepify server reads through an official API (nothing is stored there).
 async function pullFromServer(company, site) {
   const key = pullKey(company, site);
-  pulls[key] = { status: 'working', at: Date.now(), step: 'searching ' + site };
+  const run = pulls[key] = { status: 'working', at: Date.now(), step: 'searching ' + site };
   refreshBoxes();
   try {
     const link = site === 'Official' ? OFFICIAL_LINKS[company.toLowerCase()] : null;
     const payload = await getJson(`/api/sources/${site.toLowerCase()}?company=${encodeURIComponent(company)}` +
                                   (link ? `&url=${encodeURIComponent(link)}` : ''));
+    if (pulls[key] !== run) return;                // deleted or signed out meanwhile
     const added = addCapture(payload, company);
     const any = (payload.experiences || []).length || (payload.questions || []).length || (payload.official || []).length;
     pulls[key] = { status: any ? 'done' : 'empty', added };
     noteDiag(site, any ? 'done' : 'empty', { added });
     rerender();
   } catch (e) {
+    if (pulls[key] !== run) return;
     const needsUrl = site === 'Official' && !!(e.body && e.body.needs_url);
     const why = needsUrl && e.body.reason !== 'unknown' ? e.message : null;
     pulls[key] = { status: needsUrl ? 'needs-url' : 'error', detail: why || (needsUrl ? null : e.message), tried: e.body && e.body.tried };
@@ -534,7 +607,7 @@ window.addEventListener('message', (e) => {
     if (!$('#stale-notice')) {
       $('#report').insertAdjacentHTML('afterbegin', `
         <div class="notice" id="stale-notice">
-          <b>Prepify Capture was updated.</b> Reload this page to reconnect. Your pulled data in this tab is kept.
+          <b>Prepify Capture was updated.</b> Reload this page to reconnect. Your saved prep is kept.
           <div><button class="btn primary" onclick="location.reload()">Reload page</button></div>
         </div>`);
     }
@@ -548,7 +621,9 @@ window.addEventListener('message', (e) => {
     rerender();
     return;
   }
-  if (m.type !== 'research:update') return;
+  if (m.type !== 'research:update' || !signedIn()) return;
+  const dropped = pullKey(m.company, m.site);
+  if (droppedPulls.has(dropped)) { if (m.status !== 'working') droppedPulls.delete(dropped); return; }
   if (m.status === 'login' || m.status === 'blocked') {
     noteDiag(m.site, m.status, { detail: m.detail, outline: m.outline });
     pulls[pullKey(m.company, m.site)] = { status: m.status, detail: m.detail };
@@ -637,11 +712,11 @@ function confirmClick(btn, act, label = 'Click again to confirm') {
   if (!btn) return;
   btn.onclick = () => {
     if (btn.dataset.armed) { clearTimeout(btn._disarm); act(); return; }
-    const before = btn.textContent;
+    const before = btn.innerHTML;
     btn.dataset.armed = '1';
     btn.textContent = label;
     btn.classList.add('armed');
-    btn._disarm = setTimeout(() => { delete btn.dataset.armed; btn.textContent = before; btn.classList.remove('armed'); }, 4000);
+    btn._disarm = setTimeout(() => { delete btn.dataset.armed; btn.innerHTML = before; btn.classList.remove('armed'); }, 4000);
   };
 }
 
@@ -763,7 +838,60 @@ function showHome() {
   $('#results').classList.add('hidden');
   document.title = 'Prepify';
   $('#home-q').focus();
+  renderSaved();
   typeExamples();
+}
+
+// ---------- home: the companies saved in this browser ----------
+const SAVED_SHOWN = 5;
+let savedAll = false;                              // "Show all" was clicked
+
+function savedAmount(c) {
+  const n = (list, word) => list && list.length ? plural(list.length, word) : '';
+  return [n(pulledQuestions({ questions: aiApply(c, c.questions),
+                              experiences: (c.experiences || []).map(x => ({ ...x, questions: aiApply(c, x.questions, false) })) }), 'question'),
+          n(c.experiences, 'experience'), n(c.official, 'official page'), n(c.reviews, 'review')].filter(Boolean).join(' · ') || 'Nothing pulled yet';
+}
+
+function renderSaved() {
+  const el = $('#saved');
+  if ($('#home').classList.contains('hidden')) return;
+  const when = (id) => saved.at.get(id) || Date.now();
+  const rows = saved.owner ? Object.entries(store.companies).map(([key, c]) => ({ key, c, at: when('c:' + key) })).sort((a, b) => b.at - a.at) : [];
+  const jd = saved.owner && jdNow();
+  el.classList.toggle('hidden', !rows.length && !jd);
+  const row = (tag, attrs, mark, color, title, sub, del, what) => `<li class="saved-row">
+      <${tag} class="src-tile" ${attrs}>
+        <span class="mark" style="--c:${color}">${esc(mark)}</span>
+        <span class="st-text"><b>${esc(title)}</b><span class="st-sub">${esc(sub)}</span></span>
+        <span class="st-action">Continue</span>
+      </${tag}>
+      <button class="linkbtn danger" type="button" ${del}>Delete<span class="visually-hidden"> ${esc(what)}</span></button>
+    </li>`;
+  const shown = savedAll ? rows : rows.slice(0, SAVED_SHOWN);
+  el.innerHTML = `<h2>Your companies</h2>
+    <ul class="saved-list">
+      ${shown.map(({ key, c, at }) => row('a', `href="${urlFor(c.name + ' interview questions')}" data-nav`, c.name[0].toUpperCase(), 'var(--accent)',
+        c.name, `${savedAmount(c)} · updated ${fmtDate(at)}`, `data-saved-del="${esc(key)}"`, c.name)).join('')}
+      ${jd ? row('button', 'type="button" data-saved-jd', 'JD', 'var(--purple)', 'Job description',
+        [jd.role || jd.analysis.title, jd.company || jd.analysis.company, jd.resumeText || jd.analysis.resume ? 'includes your resume' : '',
+          'updated ' + fmtDate(when('jd'))].filter(Boolean).join(' · '), 'data-saved-jd-del', 'the job description') : ''}
+    </ul>
+    ${rows.length > shown.length ? `<button class="btn small" type="button" data-saved-all>Show all ${rows.length} companies</button>` : ''}`;
+  $$('[data-saved-del]').forEach(b => confirmClick(b, () => {
+    dropPulls(b.dataset.savedDel);
+    delete store.companies[b.dataset.savedDel];
+    flushStore();
+    renderSaved();
+  }, 'Click again'));
+  const openJd = $('[data-saved-jd]');
+  if (openJd) openJd.onclick = async () => {
+    if (!jd.company) { openJdModal('confirm'); return; }          // closed before the company was checked
+    go(await queryFor(jd.company, jd.role), true, 'JD');
+  };
+  confirmClick($('[data-saved-jd-del]'), () => { delete store.jd; flushStore(); renderSaved(); }, 'Click again');
+  const all = $('[data-saved-all]');
+  if (all) all.onclick = () => { savedAll = true; renderSaved(); };
 }
 
 // The empty home search box types example searches into its placeholder, slowly, to show what works.
@@ -899,7 +1027,7 @@ window.addEventListener('popstate', () => {
 
 // ---------- search ----------
 let lastParsed = null;   // { query, parsed } from the server
-let lastData = null;     // parsed + this tab's data for the company
+let lastData = null;     // parsed + the saved data for the company
 
 function buildData() {
   const p = lastParsed.parsed;
@@ -946,6 +1074,7 @@ async function runSearch(q, src) {
 }
 
 function rerender(src = currentSrc()) {
+  renderSaved();
   if (!lastParsed || $('#results').classList.contains('hidden')) return;
   lastData = buildData();
   if (src === 'JD' && jdNow()) renderJdPage(lastData);
@@ -1659,16 +1788,16 @@ function renderPanel(name, d) {
       ${jdPanelHtml()}
       ${aiPanelHtml()}
       <div class="panel-sep"></div>
-      <h3>This session</h3>
+      <h3>Your saved prep</h3>
       ${hasExtension() ? '' : '<p class="note warn">The Prepify Capture extension isn\'t connected, so sources can\'t be pulled.</p>'}
       <button class="linkbtn" id="panel-check">Run source check</button>
-      <button class="linkbtn danger" id="panel-clear">Clear this session's data</button>
-      <p class="note">Pulled data lives only in this browser tab. Closing the tab or signing out erases it.</p>
+      <button class="linkbtn danger" id="panel-clear">Delete all saved prep</button>
+      <p class="note">Saved in this browser, on this computer, until you delete it or sign out. None of it is stored on a server.</p>
     </div>`;
   wireAiPanel();
   wireJdPanel(d);
   $('#panel-check').onclick = () => runSourceCheck(name);
-  confirmClick($('#panel-clear'), () => { clearStore(); Object.keys(pulls).forEach(k => delete pulls[k]); rerender(); });
+  confirmClick($('#panel-clear'), () => { dropPulls(); ai.state = {}; store.companies = {}; delete store.jd; flushStore(); rerender(); });
 }
 
 // ---------- wiring ----------
