@@ -1529,8 +1529,8 @@ const filtersHtml = (label) => `<div class="qa-tools">
     <div id="q-switch"></div>
     <input class="qa-filter" id="qa-filter" type="search" placeholder="${label}" aria-label="${label}" value="${esc(qView.text)}" />
     <div id="q-chips"></div>
-  </div>
-  <p class="count" id="q-count" role="status"></p>`;
+    <div class="q-foot"><p class="count" id="q-count" role="status"></p><div id="q-order"></div></div>
+  </div>`;
 
 function siteQuestionsHtml(d, list, site) {
   openView(d.query + '|' + site, { list, site });
@@ -1560,7 +1560,7 @@ function matching(but = {}) {
     (!text || [q.text, q.subject, q.round_type, ...q.sources].join(' ').toLowerCase().includes(text)));
 }
 
-// { top: what to show and in which order, rows: the filters }
+// { show: questions or experiences, rows: the filters, order: how the list is arranged }
 function filterChips() {
   const asked = qView.kind === 'questions';
   // every chip counts what a click on it would list, with the other filters still on
@@ -1570,13 +1570,16 @@ function filterChips() {
     return [...m].sort((a, b) => b[1] - a[1]);
   };
   const chip = (kind, value, label, n) => `<button class="chip-btn ${qView[kind] === value ? 'active' : ''}" type="button" aria-pressed="${qView[kind] === value}" data-set="${kind}" data-value="${esc(value)}">${esc(label)}${n === undefined ? '' : ` <span>${n}</span>`}</button>`;
-  const row = (name, chips) => `<div class="filter"><span class="filter-name" aria-hidden="true">${name}</span><div class="chips" role="group" aria-label="${name}">${chips}</div></div>`;
+  const group = (name, chips, cls = '') => `<div class="chips ${cls}" role="group" aria-label="${name}">${chips}</div>`;
+  const label = (name) => `<span class="filter-name" aria-hidden="true">${name}</span>`;
+  const row = (name, chips, cls) => `<div class="filter">${label(name)}${group(name, chips, cls)}</div>`;
   const rows = [];
   const more = [];
-  let top = '';
+  let show = '';
+  let order = '';
   if (!qView.site) {
-    const show = qView.list.length && qView.xps.length ? row('Show', chip('kind', 'questions', 'Questions', qView.list.length) + chip('kind', 'experiences', 'Experiences', qView.xps.length)) : '';
-    top = show + row('Order', chip('by', 'provider', 'By provider') + chip('by', 'best', 'Best first'));
+    show = qView.list.length && qView.xps.length ? group('Show', chip('kind', 'questions', 'Questions', qView.list.length) + chip('kind', 'experiences', 'Experiences', qView.xps.length), 'seg') : '';
+    order = row('Order', chip('by', 'provider', 'By provider') + chip('by', 'best', 'Best first'), 'seg');
     const any = matching({ from: '' });
     rows.push(row('Provider', chip('from', '', 'All', any.length) + tally(any, x => (asked ? [...x.sources] : [x.source]), qView.from).map(([s, n]) => chip('from', s, s, n)).join('')));
   }
@@ -1592,7 +1595,7 @@ function filterChips() {
   if (rounds.length) more.push(row('Round', chip('round', '', 'Any', anyRound.length) + rounds.map(([r, n]) => chip('round', r, r, n)).join('')));
   // folded so the results stay in sight; a chosen filter always shows
   if (more.length) rows.push(`<details class="more-filters" ${qView.open || qView.pick || qView.round ? 'open' : ''}><summary class="btn small">Filter by ${asked ? `subject${rounds.length ? ' or round' : ''}` : 'round'}</summary>${more.join('')}</details>`);
-  return { top, rows: rows.join('') };
+  return { show, order, rows: rows.join('') };
 }
 
 const FIRST = { group: 5, list: 10 };      // cards before "Show more": fewer when there are several providers to get past
@@ -1620,7 +1623,8 @@ function drawQuestions() {
       ${cards(g)}</section>`;
   };
   const chips = filterChips();
-  $('#q-switch').innerHTML = chips.top;
+  $('#q-switch').innerHTML = chips.show;
+  $('#q-order').innerHTML = chips.order;
   $('#q-chips').innerHTML = chips.rows;
   const fold = $('.more-filters');
   if (fold) fold.ontoggle = () => { qView.open = fold.open; };

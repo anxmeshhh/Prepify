@@ -28,6 +28,7 @@
   --control-h: 40px;
   --control-h-sm: 34px;
   --radius: 6px;
+  --filter-label: 72px;       /* the filters' names, so every row of filters starts at the same place */
   --bar-h: 69px;              /* the sticky search bar */
   color-scheme: dark;
 }
@@ -100,19 +101,31 @@ summary { cursor: pointer; }
 
 /* filters: buttons that stay pressed */
 .qa-tools { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-#refined .qa-tools { flex-flow: row wrap; align-items: center; gap: 12px 24px; margin-bottom: 12px; }
-#refined .qa-filter { flex: 1 1 240px; width: auto; }
-#refined > .sub { max-width: none; margin-bottom: 12px; }
-#q-switch { display: flex; flex-wrap: wrap; gap: 10px 24px; }
-#q-switch .filter-name { flex-basis: auto; }
-#q-switch:empty { display: none; }
-#q-chips { display: flex; flex-direction: column; gap: 10px; flex-basis: 100%; min-width: 0; }
+/* three parts, a line between them: what to look at and search | the filters | how many, in which order */
+#refined .qa-tools { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px 24px; margin-bottom: 0; }
+#refined > .sub { max-width: none; margin-bottom: 16px; }
+#q-switch:empty, #q-order:empty { display: none; }
+#q-switch:empty + .qa-filter { grid-column: 1 / -1; }
+#q-chips { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#refined #q-chips, #refined .q-foot { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 16px; }
+.q-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
+#q-order .filter { align-items: center; }
+#q-order .filter-name { flex-basis: auto; }
+/* either-or choices: one joined control, so they don't look like filters */
+.chips.seg { gap: 0; flex-wrap: nowrap; }
+.seg .chip-btn { border-radius: 0; }
+.seg .chip-btn + .chip-btn { margin-left: -1px; }
+.seg .chip-btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.seg .chip-btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.seg .chip-btn.active, .seg .chip-btn:hover, .seg .chip-btn:focus-visible { position: relative; z-index: 1; }
+#q-switch .chip-btn { min-height: var(--control-h); }
 .more-filters { min-width: 0; }
+.filter + .more-filters > summary { margin-left: calc(var(--filter-label) + 12px); }
 .more-filters > summary::before { content: '+'; margin-right: 1ch; color: var(--accent); font-weight: 700; }
 .more-filters[open] > summary::before { content: '-'; }
 .more-filters > .filter { margin-top: 10px; }
 .filter { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.filter-name { flex: 0 0 9ch; font-size: 13px; color: var(--muted); }
+.filter-name { flex: 0 0 var(--filter-label); font-size: 13px; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-btn { color: var(--muted); font-variant-numeric: tabular-nums; }
 .chip-btn span { color: var(--faint); }
@@ -530,7 +543,10 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
   /* all five pages stay in sight: two short lines instead of a row that scrolls */
   .pages { position: static; flex-wrap: wrap; }
   .pages .tab { padding: 10px; font-size: 13px; }
-  #q-switch { width: 100%; }
+  #refined .qa-tools { grid-template-columns: minmax(0, 1fr); }
+  #q-switch .chip-btn { flex: 1; }
+  .filter + .more-filters > summary { margin-left: 0; }
+  #q-order .filter { flex-direction: row; gap: 12px; }
   .filter { flex-direction: column; align-items: stretch; gap: 6px; }
   .filter-name { flex: none; }
   .rounds { gap: 10px 32px; }
