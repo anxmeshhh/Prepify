@@ -31,6 +31,19 @@ const START_URL = {
   Code360: (c) => `https://www.naukri.com/code360/interview-experiences/${c.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
 };
 const API_SOURCES = {};
+// Only the site's own pages are ever opened: links come from pages anyone can post on (a Reddit post can
+// link anywhere), so an address on another host is never followed.
+const SITE_HOST = {
+  Glassdoor: /(^|\.)glassdoor\.(com|co\.in)$/, AmbitionBox: /(^|\.)ambitionbox\.com$/, Indeed: /(^|\.)indeed\.com$/,
+  GeeksforGeeks: /(^|\.)geeksforgeeks\.org$/, Reddit: /^old\.reddit\.com$/, LeetCode: /^leetcode\.com$/,
+  PrepInsta: /(^|\.)prepinsta\.com$/, Code360: /^www\.naukri\.com$/
+};
+function onSite(site, url) {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) && SITE_HOST[site].test(u.hostname);
+  } catch (e) { return false; }
+}
 
 // jobs live in session storage because the worker can be suspended between page loads
 async function getJobs() {
@@ -253,7 +266,7 @@ async function startResearch(company, sites, uiTabId, urls = {}, match = {}) {
     if (API_SOURCES[site]) { runApiSource(site, company, uiTabId); continue; }
     if (!START_URL[site]) continue;
     // Prepify may already know the company's page on this site (from the site's own index)
-    const located = urls && typeof urls[site] === 'string' && /^https:\/\//.test(urls[site]) ? urls[site] : null;
+    const located = urls && onSite(site, urls[site]) ? urls[site] : null;
     const job = { site, company, uiTabId, hops: 0, read: 0, pending: 0, total: 0, acc: null, started: Date.now(),
                   located: !!located, match: Array.isArray(match && match[site]) ? match[site].slice(0, 4) : [] };
     notifyUi(job, 'working');
@@ -320,7 +333,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     withJobs(jobs => {
       const job = jobs[tabId];
       if (!job || job.child) return null;
-      if (job.hops >= MAX_HOPS) return 'limit';
+      if (job.hops >= MAX_HOPS || !onSite(job.site, msg.url)) return 'limit';
       job.hops += 1;
       return { ...job };
     }).then(async job => {
@@ -335,10 +348,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   // a search page found several articles: read them all at once, each in its own background tab
   if (msg.type === 'research:queue') {
-    const urls = [...new Set(msg.urls || [])].slice(0, MAX_ARTICLES);
+    let urls = [];
     withJobs(jobs => {
       const job = jobs[tabId];
       if (!job || job.child) return null;
+      urls = [...new Set(msg.urls || [])].filter(u => onSite(job.site, u)).slice(0, MAX_ARTICLES);
       job.acc = job.acc || emptyPayload(job);
       job.pending = urls.length;
       job.total = urls.length;
