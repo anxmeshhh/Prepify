@@ -11,7 +11,8 @@ import re
 import secrets
 import sys
 
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, abort, jsonify, render_template, request, session
+from requests.adapters import HTTPAdapter
 from werkzeug.exceptions import HTTPException
 
 # Where the app's files are (inside the bundle when packaged with PyInstaller), and where the user's
@@ -57,7 +58,18 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE='Lax',
     SESSION_COOKIE_SECURE=PUBLIC_URL.startswith('https://'),
+    # On a person's own PC, answer only to its own names: a website whose name is re-pointed at 127.0.0.1
+    # (DNS rebinding) would otherwise count as the same site and could read and change the setup.
+    TRUSTED_HOSTS=None if PUBLIC_URL else ['localhost', '127.0.0.1'],
 )
+
+
+@app.before_request
+def same_site_only():
+    """Browsers name the page that sends a POST; other websites may not send any."""
+    origin = request.headers.get('Origin')
+    if request.method == 'POST' and origin and origin.split('://')[-1] != request.host:
+        abort(403, 'Prepify only takes requests from its own page.')
 
 
 # ---------- a simple per-visitor limit on the endpoints anyone can call without signing in ----------
@@ -163,7 +175,7 @@ PORT = int(os.environ.get('PREPIFY_PORT') or 5000)
 # ---------- Query understanding (query_parser.py) and job descriptions (jd.py) ----------
 @app.route('/api/parse', methods=['GET'])
 def parse():
-    q = (request.args.get('q') or '').strip()
+    q = (request.args.get('q') or '').strip()[:300]
     if not q:
         return jsonify({'error': 'empty query'}), 400
     if _limited('parse', 120, 60):
@@ -464,6 +476,26 @@ def reddit_token():
     return _reddit_token['value']
 
 
+_ASKED = re.compile(r'^(given|find|write|implement|design|reverse|explain|describe|tell me|introduce yourself|differen\w+|what|why|how|when|where|'
+                    r'which|who|define|compare|can you|do you|are you|have you)\b', re.I)
+_CHATTER = re.compile(r"\bI\b|\b[Mm]y\b|\b(any ?one|any ?body|you guys|offer letter|joining date|results? (come|out|declared|announced)|notice period)\b|"
+                      r'\b(should|can|do|did|will|would|if|am|have) i\b')
+
+
+def _reddit_questions(body):
+    """Interview questions in a post's text: list lines that ask something and sentences ending in "?",
+    not the poster's own questions to other candidates."""
+    out = []
+    for line in body.split('\n'):
+        item = re.match(r'\s*(?:[-*+]|\(?\d{1,2}[.)]|Q\s?\d+[.:)])\s+(.*)', line)
+        text = re.sub(r'\s+', ' ', re.sub(r'[*_]{2}', '', item.group(1) if item else line)).strip()
+        parts = [text] if item and _ASKED.match(text) else re.findall(r'[^.!?:]+(?:[.:][^\s.!?:][^.!?:]*)*\?', text)
+        for q in (p.strip() for p in parts):
+            if 5 < len(q) <= 600 and not _CHATTER.search(q) and q not in out:
+                out.append(q)
+    return [{'text': q, 'answers': []} for q in out[:40]]
+
+
 INTERVIEW_WORDS = re.compile(r'interview|hiring|offer|round|placement|recruit|selected|rejected|onsite|\boa\b|assessment', re.I)
 
 
@@ -506,15 +538,17 @@ def reddit_source():
             except Exception:
                 pass
             body = (p.get('selftext') or '')[:4000]
-            questions = [{'text': q.strip(), 'answers': []} for q in re.findall(r'[^.!?\n]{12,300}\?', body)][:15]
+            questions = _reddit_questions(body)
+            date = datetime.fromtimestamp(p.get('created_utc', 0), tz=timezone.utc).strftime('%Y-%m-%d')
+            url = 'https://www.reddit.com' + p.get('permalink', '')
             payload['experiences'].append({
                 'role': p.get('title', ''), 'location': 'r/' + p.get('subreddit', ''),
-                'date': datetime.fromtimestamp(p.get('created_utc', 0), tz=timezone.utc).strftime('%Y-%m-%d'),
+                'date': date,
                 'outcome': '', 'experience': '', 'difficulty': '', 'application': '', 'process': body,
                 'rounds': [], 'questions': questions, 'tips': '', 'discussion': discussion,
                 'score': p.get('score', 0), 'comments': p.get('num_comments', 0),
-                'url': 'https://www.reddit.com' + p.get('permalink', '')})
-            payload['questions'] += [{**q, 'role': p.get('title', '')} for q in questions]
+                'url': url})
+            payload['questions'] += [{**q, 'role': p.get('title', ''), 'date': date, 'url': url} for q in questions]
         return jsonify(payload)
     except Exception as e:
         return jsonify({'error': f'Reddit request failed: {type(e).__name__}'}), 502
@@ -560,7 +594,7 @@ class Unreachable(UnsafeURL):
 
 
 def _check_public(url):
-    """Only http(s) on the normal ports, to hosts whose every address is public: a pasted careers link must
+    """The address to connect to. Only http(s) on the normal ports, to hosts whose every address is public: a pasted careers link must
     never make the server reach its own machine, the private network or the cloud's metadata service."""
     import ipaddress
     import socket
@@ -578,20 +612,43 @@ def _check_public(url):
         ip = ipaddress.ip_address(info[4][0].split('%')[0])
         if not ip.is_global or ip.is_multicast:
             raise UnsafeURL('that address is not on the public internet')
+    return min(infos, key=lambda i: i[0] != socket.AF_INET)[4][0]          # IPv4 first: not every network has IPv6
+
+
+class _PinnedAdapter(HTTPAdapter):
+    """Connects to the address _check_public approved. Looking the name up again could give another one."""
+
+    def __init__(self, ip):
+        self.ip = ip
+        super().__init__()
+
+    def build_connection_pool_key_attributes(self, request, verify, cert=None):
+        host, pool = super().build_connection_pool_key_attributes(request, verify, cert)
+        if host['scheme'] == 'https':              # the certificate is still checked against the name
+            pool.update(server_hostname=host['host'], assert_hostname=host['host'])
+        host['host'] = self.ip
+        return host, pool
+
+
+MAX_PAGE_BYTES = 5 * 1024 * 1024
 
 
 def _public_get(url, timeout, max_redirects=4):
     """requests.get that checks every hop of a redirect chain with _check_public."""
     import requests
-    from urllib.parse import urljoin
+    from urllib.parse import urljoin, urlsplit
     headers = {'User-Agent': OFFICIAL_UA, 'Accept-Language': 'en-IN,en;q=0.8'}
     for _ in range(max_redirects + 1):
-        _check_public(url)
-        r = requests.get(url, headers=headers, timeout=timeout, allow_redirects=False)
-        if r.is_redirect and r.headers.get('location'):
-            url = urljoin(url, r.headers['location'])
-            continue
-        return r
+        ip = _check_public(url)
+        with requests.Session() as s:
+            s.mount('http://', _PinnedAdapter(ip))
+            s.mount('https://', _PinnedAdapter(ip))
+            r = s.get(url, headers={**headers, 'Host': urlsplit(url).netloc}, timeout=timeout, allow_redirects=False, stream=True)
+            if r.is_redirect and r.headers.get('location'):
+                url = urljoin(url, r.headers['location'])
+                continue
+            r._content = r.raw.read(MAX_PAGE_BYTES, decode_content=True)      # never an endless page
+            return r
     raise UnsafeURL('too many redirects')
 
 
@@ -625,6 +682,8 @@ def _read_official_page(url):
 
     sections, current = [], None
     for el in soup.find_all(['h1', 'h2', 'h3', 'h4', 'p', 'li']):
+        if el.name in ('p', 'li') and el.find_parent('li'):
+            continue                                  # its list item already carries this text
         text = ' '.join(el.get_text(' ', strip=True).split())
         if not text:
             continue

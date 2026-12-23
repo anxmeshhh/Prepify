@@ -36,7 +36,7 @@ function browser() {
   b.send = async (tab, msg) => { b.on.message(msg, { tab: { id: tab } }, () => {}); await idle(); };
   b.fireAlarms = async () => { for (const name of [...b.alarms.keys()]) { b.alarms.delete(name); await b.on.alarm({ name }); await idle(); } };
   b.reading = () => [...b.tabs.values()].filter(t => t.id !== 1);
-  b.start = async (site) => { await b.send(1, { type: 'research:start', company: 'TCS', sites: [site] }); return b.nextTab - 1; };
+  b.start = async (site, company = 'TCS') => { await b.send(1, { type: 'research:start', company, sites: [site] }); return b.nextTab - 1; };
   b.last = () => b.updates[b.updates.length - 1];
   b.startWorker();
   return b;
@@ -81,8 +81,8 @@ const cases = {
   async 'waiting articles survive a suspended worker'() {
     const b = browser();
     const parents = [];
-    for (const site of ['GeeksforGeeks', 'LeetCode', 'Code360']) {
-      const t = await b.start(site);
+    for (const company of ['TCS', 'Zoho', 'Wipro']) {
+      const t = await b.start('GeeksforGeeks', company);
       parents.push(t);
       await b.send(t, { type: 'research:queue', urls: urls(4) });
     }
@@ -151,6 +151,18 @@ const cases = {
     assert.deepStrictEqual(copy(r.urls), [`${g}/meta-interview-experience`]);
     const h = await page(`${g}/search/?gq=x`, [[`${g}/persistent-interview-experience`], [`${g}/persistent-systems-interview-experience`]], 'Persistent Systems');
     assert.deepStrictEqual(copy(h.urls), [`${g}/persistent-systems-interview-experience`, `${g}/persistent-interview-experience`]);
+  },
+  async 'links to other hosts are never opened'() {
+    const b = browser();
+    const t = await b.start('Reddit');
+    await b.send(t, { type: 'research:queue', urls: ['https://evil.example/r/x/comments/1/', 'javascript:alert(1)', 'https://old.reddit.com.evil.example/comments/',
+      'https://old.reddit.com/r/x/comments/2/'] });
+    assert.deepStrictEqual(b.reading().filter(x => x.id !== t).map(x => x.url), ['https://old.reddit.com/r/x/comments/2/']);
+    const g = await b.start('Glassdoor');
+    await b.send(g, { type: 'research:navigate', url: 'https://evil.example/Interview/TCS-Interview-Questions-E1.htm' });
+    assert.strictEqual(b.last().status, 'not-found');
+    await b.send(1, { type: 'research:start', company: 'Zoho', sites: ['Code360'], urls: { Code360: 'https://evil.example/' } });
+    assert.ok(b.reading().every(x => !x.url.includes('evil')));
   },
   async 'prepinsta guess uses the whole name'() {
     const b = browser();
