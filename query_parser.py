@@ -157,7 +157,7 @@ software data business product program project system systems network cloud devo
 frontend front backend back end mobile android ios web qa quality test testing automation machine learning ml ai
 deep security cyber embedded hardware firmware research applied analytics bi marketing sales financial finance
 operations support technical solutions solution application applications database sql salesforce sap java python
-react node angular .net dotnet golang ruby php ui ux graphic game platform infrastructure reliability risk quantitative
+react node angular .net dotnet golang ruby php server ui ux graphic game platform infrastructure reliability risk quantitative
 quant credit investment audit tax science engineering development digital customer success integration etl big
 civil mechanical electrical electronics chemical structural production technology summer winter
 devsecops mlops dataops computer vision nlp genai hr people talent sdet manual performance power servicenow
@@ -400,6 +400,9 @@ def _find_company(q, known):
     while keep and (re.fullmatch(ROLE_NOUNS + r'|l\d', words[keep - 1].lower()) or words[keep - 1].lower() in ROLE_WORDS - COMPANY_ENDS):
         keep -= 1
     words = words[:keep] or words
+    # "oracle sp", "ola s1": a tail of one or two letters isn't part of these names
+    if words[0].lower() in AMBIGUOUS and all(len(w) <= 2 for w in words[1:]):
+        words = words[:1]
     while words and words[-1].lower() in LEGAL_SUFFIXES:
         words.pop()
     if not words:

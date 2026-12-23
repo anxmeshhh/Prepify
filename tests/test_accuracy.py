@@ -75,14 +75,15 @@ QUERIES = [
     ('metaverse startup sde interview', 'Metaverse Startup', 'Software Development Engineer', None, []),
     ('wipro po interview', 'Wipro', None, None, []),
     ('oracle sp interview questions', 'Oracle', None, None, []),
+    ('ola s1 interview', 'Ola', None, None, []),
     ('wipro sp interview', 'Wipro', None, None, []),
     ('sql interview questions', None, None, None, []),
     ('data analyst interview questions', None, 'Data Analyst', None, []),
     ('hashedin by deloitte sde interview', 'Hashedin', 'Software Development Engineer', None, []),
 ]
 
-# read wrongly today: an unknown word stuck to Oracle, and a company named next to its better known owner
-KNOWN_MISSES = {'oracle sp interview questions', 'oracle server technology interview', 'hashedin by deloitte sde interview'}
+# read wrongly today: a company named next to its better known owner ("tips by amazon" looks just the same)
+KNOWN_MISSES = {'hashedin by deloitte sde interview'}
 
 
 def query_misses(row):
