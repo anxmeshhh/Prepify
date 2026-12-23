@@ -476,6 +476,26 @@ def reddit_token():
     return _reddit_token['value']
 
 
+_ASKED = re.compile(r'^(given|find|write|implement|design|reverse|explain|describe|tell me|introduce yourself|differen\w+|what|why|how|when|where|'
+                    r'which|who|define|compare|can you|do you|are you|have you)\b', re.I)
+_CHATTER = re.compile(r"\bI\b|\b[Mm]y\b|\b(any ?one|any ?body|you guys|offer letter|joining date|results? (come|out|declared|announced)|notice period)\b|"
+                      r'\b(should|can|do|did|will|would|if|am|have) i\b')
+
+
+def _reddit_questions(body):
+    """Interview questions in a post's text: list lines that ask something and sentences ending in "?",
+    not the poster's own questions to other candidates."""
+    out = []
+    for line in body.split('\n'):
+        item = re.match(r'\s*(?:[-*+]|\(?\d{1,2}[.)]|Q\s?\d+[.:)])\s+(.*)', line)
+        text = re.sub(r'\s+', ' ', re.sub(r'[*_]{2}', '', item.group(1) if item else line)).strip()
+        parts = [text] if item and _ASKED.match(text) else re.findall(r'[^.!?:]+(?:[.:][^\s.!?:][^.!?:]*)*\?', text)
+        for q in (p.strip() for p in parts):
+            if 5 < len(q) <= 600 and not _CHATTER.search(q) and q not in out:
+                out.append(q)
+    return [{'text': q, 'answers': []} for q in out[:40]]
+
+
 INTERVIEW_WORDS = re.compile(r'interview|hiring|offer|round|placement|recruit|selected|rejected|onsite|\boa\b|assessment', re.I)
 
 
@@ -518,15 +538,17 @@ def reddit_source():
             except Exception:
                 pass
             body = (p.get('selftext') or '')[:4000]
-            questions = [{'text': q.strip(), 'answers': []} for q in re.findall(r'[^.!?\n]{12,300}\?', body)][:15]
+            questions = _reddit_questions(body)
+            date = datetime.fromtimestamp(p.get('created_utc', 0), tz=timezone.utc).strftime('%Y-%m-%d')
+            url = 'https://www.reddit.com' + p.get('permalink', '')
             payload['experiences'].append({
                 'role': p.get('title', ''), 'location': 'r/' + p.get('subreddit', ''),
-                'date': datetime.fromtimestamp(p.get('created_utc', 0), tz=timezone.utc).strftime('%Y-%m-%d'),
+                'date': date,
                 'outcome': '', 'experience': '', 'difficulty': '', 'application': '', 'process': body,
                 'rounds': [], 'questions': questions, 'tips': '', 'discussion': discussion,
                 'score': p.get('score', 0), 'comments': p.get('num_comments', 0),
-                'url': 'https://www.reddit.com' + p.get('permalink', '')})
-            payload['questions'] += [{**q, 'role': p.get('title', '')} for q in questions]
+                'url': url})
+            payload['questions'] += [{**q, 'role': p.get('title', ''), 'date': date, 'url': url} for q in questions]
         return jsonify(payload)
     except Exception as e:
         return jsonify({'error': f'Reddit request failed: {type(e).__name__}'}), 502
@@ -660,6 +682,8 @@ def _read_official_page(url):
 
     sections, current = [], None
     for el in soup.find_all(['h1', 'h2', 'h3', 'h4', 'p', 'li']):
+        if el.name in ('p', 'li') and el.find_parent('li'):
+            continue                                  # its list item already carries this text
         text = ' '.join(el.get_text(' ', strip=True).split())
         if not text:
             continue
