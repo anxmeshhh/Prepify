@@ -5,11 +5,11 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 
 function esc(t) {
-  if (t === null || t === undefined) return '';
-  const d = document.createElement('div');
-  d.textContent = String(t);
-  return d.innerHTML;
+  // quotes too: scraped text also goes into attributes (title, data-q...), where a bare " would end the value
+  return String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
+// A link from a scraped page or typed in: only web addresses, never javascript: and the like.
+const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? esc(u) : '#';
 
 function fmtDate(iso) {
   if (!iso) return '';
@@ -499,7 +499,7 @@ function askOfficialLink(company, why = null, tried = null) {
       <p class="modal-sub">${why ? `${esc(why)} Paste a different official page, such as its campus hiring or selection process page,`
         : `Prepify doesn't know ${esc(company)}'s official careers or campus-hiring page yet. Paste its link`}
         and Prepify reads the eligibility, selection process and test pattern from it.</p>
-      ${tried ? `<p class="modal-note">Tried: <a href="${esc(tried)}" target="_blank" rel="noopener noreferrer">${esc(tried)} ↗</a></p>` : ''}
+      ${tried ? `<p class="modal-note">Tried: <a href="${safeUrl(tried)}" target="_blank" rel="noopener noreferrer">${esc(tried)} ↗</a></p>` : ''}
       <input class="qa-filter" id="official-url" type="url" required placeholder="https://www.company.com/careers" aria-label="Careers page link" />
       <div class="login-actions">
         <button class="btn primary" type="submit">Read official page</button>
@@ -1018,7 +1018,7 @@ function renderGuest(d) {
     </header>
     ${jdBanner(d)}
     <div class="link-grid">${links.map(([label, s]) => `
-      <a class="link-row" href="${s.url(name)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}: ${esc(name)} (opens in a new tab)">
+      <a class="link-row" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}: ${esc(name)} (opens in a new tab)">
         <span class="mark" style="--c:${s.color}">${esc(s.mark)}</span>
         <span class="lr-text"><b>${esc(label)}</b><span>${esc(label === 'Google' ? 'Web results' : s.host)}</span></span>
         <span class="lr-arrow" aria-hidden="true">↗</span>
@@ -1149,7 +1149,7 @@ function sourcesHtml(groups, name) {
     <div class="source-more">
       ${rest.length ? `<span class="source-more-label">${tiles.length ? 'More sources' : 'Sources'}</span>${rest.map(chip).join('')}` : ''}
       ${linkOnly.map(([label, s]) => `
-        <a class="src-chip link" href="${s.url(name)}" target="_blank" rel="noopener noreferrer" title="${esc(label)} allows links only; opens in a new tab">
+        <a class="src-chip link" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" title="${esc(label)} allows links only; opens in a new tab">
           <span class="mark tiny" style="--c:${s.color}">${esc(s.mark)}</span>${esc(label)}<span class="plus" aria-hidden="true">↗</span>
         </a>`).join('')}
     </div>`;
@@ -1384,7 +1384,7 @@ function renderSourcePage(d, g, groups) {
       <div class="head-actions">
         <button class="btn primary" data-pdf="${esc(g.name)}">Download PDF</button>
         ${SITES[g.name] && !SITES[g.name].linkOnly ? `<button class="btn" id="refresh-src" data-src="${esc(g.name)}">Pull again</button>` : ''}
-        ${s.url && s.url(name) ? `<a class="btn" href="${s.url(name)}" target="_blank" rel="noopener noreferrer">Open ${esc(g.name)} ↗</a>` : ''}
+        ${s.url && s.url(name) ? `<a class="btn" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer">Open ${esc(g.name)} ↗</a>` : ''}
       </div>
     </header>
 
@@ -1422,7 +1422,7 @@ function tabBody(k, g, groups) {
     return `<div class="official-list">${g.official.map(pg => `
       <article class="official-page">
         <header>
-          <a class="thread-title" href="${esc(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.title)} ↗</a>
+          <a class="thread-title" href="${safeUrl(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.title)} ↗</a>
           <div class="thread-meta">Official page · read ${fmtDate(pg.created_at)}</div>
         </header>
         ${(pg.sections || []).map(sec => `
@@ -1476,8 +1476,8 @@ function tabBody(k, g, groups) {
     return `<div class="thread-list">${threads.map(x => `
       <article class="thread">
         <header>
-          <a class="thread-title" href="${esc(x.url || '#')}" target="_blank" rel="noopener noreferrer">${esc(x.role || 'Discussion')}</a>
-          <div class="thread-meta">${esc([x.location, x.date].filter(Boolean).join(' · '))}${x.score ? ` · ▲ ${esc(x.score)}` : ''}${x.comments ? ` · ${plural(x.comments, 'comment')}` : ''}</div>
+          <a class="thread-title" href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.role || 'Discussion')}</a>
+          <div class="thread-meta">${esc([x.location, x.date].filter(Boolean).join(' · '))}${x.score ? ` · ▲ ${esc(x.score)}` : ''}${x.comments ? ` · ${esc(plural(x.comments, 'comment'))}` : ''}</div>
         </header>
         ${x.process ? `<details class="thread-post"><summary>Original post</summary>${richText(x.process)}</details>` : ''}
         <ul class="xp-discussion">${x.discussion.map(c => `<li><span class="score">▲ ${esc(c.score)}</span>${richText(c.text)}</li>`).join('')}</ul>
@@ -1489,7 +1489,7 @@ function tabBody(k, g, groups) {
   return `<p class="sub">Every item on this page came from one of these pages.</p>
     ${[...g.pages.values()].map(pg => `
       <div class="result">
-        <div class="title"><a href="${esc(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.url)}</a></div>
+        <div class="title"><a href="${safeUrl(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.url)}</a></div>
         <div class="meta">${plural(pg.items, 'item')} · pulled ${fmtDate(pg.saved)}</div>
       </div>`).join('')}`;
 }
@@ -1596,7 +1596,7 @@ function xpCard(x, i) {
         ${block('Tips', para(x.tips))}
         ${(x.discussion || []).length ? block(`Discussion · top ${plural(x.discussion.length, 'comment')}`,
           `<ul class="xp-discussion">${x.discussion.map(c => `<li><span class="score">▲ ${esc(c.score)}</span>${richText(c.text)}</li>`).join('')}</ul>`) : ''}
-        ${x.url ? `<div class="meta">Pulled ${fmtDate(x.created_at)} · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Source page</a></div>` : ''}
+        ${x.url ? `<div class="meta">Pulled ${fmtDate(x.created_at)} · <a href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer">Source page</a></div>` : ''}
       </div>
     </details>`;
 }
@@ -1644,7 +1644,7 @@ function qaCard(q, i, site, alsoOn) {
 function reviewHtml(r) {
   return `
     <div class="result">
-      <div class="title">${esc(r.title || r.job_title || 'Review')}${r.rating ? ` · ${r.rating}/5` : ''}</div>
+      <div class="title">${esc(r.title || r.job_title || 'Review')}${r.rating ? ` · ${esc(r.rating)}/5` : ''}</div>
       ${r.pros ? `<div class="pros"><b>Pros</b>${esc(tidyText(r.pros))}</div>` : ''}
       ${r.cons ? `<div class="cons"><b>Cons</b>${esc(tidyText(r.cons))}</div>` : ''}
       ${r.body ? richText(r.body) : ''}

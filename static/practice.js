@@ -193,7 +193,7 @@ function mockSummaryHtml(mk) {
       <div><b>${count('Needs work')}</b><span>need work</span></div>
     </div>
     <p class="sub">You answered ${n} of ${mk.asked} questions.${weak.length ? ' Practise these again:' : ' Every answer was strong.'}</p>
-    ${weak.length ? `<ul class="mock-weak">${weak.map(r => `<li><span class="verdict small ${VERDICT_CLASS[r.verdict]}">${r.score}/10</span>
+    ${weak.length ? `<ul class="mock-weak">${weak.map(r => `<li><span class="verdict small ${VERDICT_CLASS[r.verdict]}">${esc(r.score)}/10</span>
       <span>${esc(r.q)}</span><button class="linkbtn accent" type="button" data-practise="${esc(r.key)}" data-q="${esc(r.q)}">Practise again</button></li>`).join('')}</ul>` : ''}
   </div>`;
 }

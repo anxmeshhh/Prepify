@@ -383,7 +383,7 @@ function pdfSource(p, g, o = {}) {
 
   g.official.forEach((pg, i) => {
     p.sub(pg.title, { before: i ? 16 : 4 });
-    p.link(pg.url, { after: 8 });
+    if (/^https?:/i.test(pg.url || '')) p.link(pg.url, { after: 8 });
     (pg.sections || []).forEach(sec => p.rich(sec.heading, sec.text));
   });
 
