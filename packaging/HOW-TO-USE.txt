@@ -36,13 +36,21 @@ You don't need Python, VS Code or anything else installed.
    Search a company and role, for example "Accenture data analyst interview questions".
    Sign in (top right) and click "Pull all sources": the extension reads the sites in your
    own Chrome. If a site needs you to sign in or verify, Prepify tells you.
+   Next time, your companies are on the Prepify home page: click one to continue.
 
 PRIVACY
-Everything you pull stays in your browser tab and is erased when you close the tab or sign out.
+Everything you pull or write (and your job description and resume, if you add them) is saved in
+your own browser, on this computer, until you delete it or sign out. It is not sent to the
+Prepify team. On a shared computer, sign out when you finish: that erases it. If you only close
+the browser, it stays saved, and only your Google account can open it in Prepify.
 Your Groq key stays in prepify-settings.txt on your computer. Your name and Gmail from the
 welcome screen go to the Prepify team (gang F-205). Prepify never sees your passwords.
 
 PROBLEMS
+- Windows blocks Prepify.exe, there is no "Run anyway", and the message mentions Smart App
+  Control: this PC can't run Prepify.exe as it is, because the app isn't code-signed. Ask
+  Animesh, or run Prepify from its source code with Python
+  (https://github.com/anxmeshhh/Prepify, "Run it").
 - "Port 5000 is being used by another program": close that program and start Prepify again.
 - Using a VPN? Turn it off if a site refuses to load.
 - Google sign-in doesn't work: open Prepify at http://localhost:5000 (the address it opens by

@@ -5,7 +5,7 @@
    - Ask about your results: a question answered only from the experiences and questions you pulled, with a
      source on every point.
    AI runs only when you click, with its rough cost shown, and the server never charges twice for the same
-   request. Feedback and answers are kept in this tab. Uses helpers from search.js, ai.js, prep.js and jd.js. */
+   request. Feedback and answers are saved with the company (store.js). Uses helpers from search.js, ai.js, prep.js and jd.js. */
 
 Object.assign(AI_COST, { feedback: 1000, ask: 3000 });     // measured on Groq (about 860 and 2,800), rounded up
 const MOCK_SIZE = 5;
@@ -74,10 +74,16 @@ function openPractice(q) {
   document.body.appendChild(el);
   el.addEventListener('click', (e) => { if (e.target === el && !m) closePractice(); });
   const box = el.querySelector('#practice-answer');
-  box.addEventListener('input', () => { c.ai.practice[key] = { ...(c.ai.practice[key] || {}), answer: box.value }; saveStore(); });
+  box.addEventListener('input', () => {
+    const now = aiEntry();                         // not `c`: the person may have signed in again since
+    if (!now) return;
+    now.ai.practice = now.ai.practice || {};
+    now.ai.practice[key] = { ...(now.ai.practice[key] || {}), answer: box.value };
+    saveStore();
+  });
   el.querySelector('[data-practice-close]').onclick = () => (m ? finishMock() : closePractice());
   const skip = el.querySelector('[data-practice-skip]');
-  if (skip) skip.onclick = () => nextMock(null);
+  if (skip) skip.onclick = () => nextMock();
   el.querySelector('[data-practice-go]').onclick = (e) => getFeedback(q, key, e.currentTarget);
   wireFeedback(q);
   setTimeout(() => box.focus(), 0);
@@ -85,6 +91,10 @@ function openPractice(q) {
 
 async function getFeedback(q, key, btn) {
   const c = aiEntry();
+  if (!c) { openSignin(); return; }                 // the sign-in ran out while this was open
+  const el = $('#practice-modal');
+  const m = practice.mock;
+  const i = m && m.i;                               // the reply can arrive after "Skip": it belongs to this question
   const answer = $('#practice-answer').value.trim();
   const err = $('#practice-error');
   err.classList.add('hidden');
@@ -93,10 +103,12 @@ async function getFeedback(q, key, btn) {
   try {
     const r = await aiPost('/api/ai/feedback', { company: c.name, role: (lastData && lastData.parsed.role) || '',
                                                 question: q.text, answer, reference: (q.answers || [])[0] || '' });
-    c.ai.practice[key] = { answer, feedback: r, at: new Date().toISOString() };
+    c.ai.practice = c.ai.practice || {};
+    c.ai.practice[key] = { answer, ...c.ai.practice[key], feedback: r, at: new Date().toISOString() };    // keeps edits made meanwhile
     saveStore();
-    if (practice.mock) practice.mock.results[practice.mock.i] = { q: q.text, key, verdict: r.verdict, score: r.score };
-    $('#practice-result').innerHTML = feedbackHtml(r, !!practice.mock);
+    if (m) m.results[i] = { q: q.text, key, verdict: r.verdict, score: r.score };
+    if ($('#practice-modal') !== el) return;
+    $('#practice-result').innerHTML = feedbackHtml(r, !!m);
     wireFeedback(q);
     $('#practice-result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (e) {
@@ -193,7 +205,7 @@ function mockSummaryHtml(mk) {
       <div><b>${count('Needs work')}</b><span>need work</span></div>
     </div>
     <p class="sub">You answered ${n} of ${mk.asked} questions.${weak.length ? ' Practise these again:' : ' Every answer was strong.'}</p>
-    ${weak.length ? `<ul class="mock-weak">${weak.map(r => `<li><span class="verdict small ${VERDICT_CLASS[r.verdict]}">${r.score}/10</span>
+    ${weak.length ? `<ul class="mock-weak">${weak.map(r => `<li><span class="verdict small ${VERDICT_CLASS[r.verdict]}">${esc(r.score)}/10</span>
       <span>${esc(r.q)}</span><button class="linkbtn accent" type="button" data-practise="${esc(r.key)}" data-q="${esc(r.q)}">Practise again</button></li>`).join('')}</ul>` : ''}
   </div>`;
 }
@@ -258,8 +270,15 @@ function askAnswerHtml(a, i) {
     ${r.points.length ? `<ul class="jd-list brief-list">${r.points.map(p => `<li>${esc(p.text)} ${cite(p.sources)}</li>`).join('')}</ul>` : ''}
     <p class="brief-foot">${r.found ? '' : 'Your pulled results don\'t really cover this. '}Answered by ${esc(r.model_name || 'AI')} on ${fmtDate(a.at)} from
       ${plural(r.based_on.experiences, 'experience')} and ${plural(r.based_on.questions, 'question')}.${r.cached ? ' Asked before: no tokens used.' : ''}
-      <button class="linkbtn" type="button" data-ask-remove="${i}">Remove</button></p>
+      <button class="linkbtn danger" type="button" data-ask-remove="${i}">Remove</button></p>
   </div>`;
+}
+
+function wireAsk() {
+  $$('[data-ask-remove]').forEach(b => confirmClick(b, () => {
+    const c = aiEntry();
+    if (c && c.ai.asks) { c.ai.asks.splice(+b.dataset.askRemove, 1); saveStore(); rerender(); }
+  }));
 }
 
 async function runAsk(btn) {
@@ -279,6 +298,7 @@ async function runAsk(btn) {
     c.ai.asks = [{ q: question, data: r, refs, at: new Date().toISOString() }, ...(c.ai.asks || [])
       .filter(a => norm(a.q) !== norm(question))].slice(0, ASK_KEEP);
     saveStore();
+    if ($('#ask-q') && $('#ask-q').value.trim() === question) $('#ask-q').value = '';
     rerender();
   } catch (e) {
     done();
@@ -288,7 +308,7 @@ async function runAsk(btn) {
 
 // ---------- one set of handlers for every render ----------
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-practise],[data-mock-start],[data-ask-go],[data-ask-cite],[data-ask-remove]');
+  const t = e.target.closest('[data-practise],[data-mock-start],[data-ask-go],[data-ask-cite]');
   if (!t) return;
   if (t.dataset.practise !== undefined) {
     practice.mock = null;
@@ -305,9 +325,6 @@ document.addEventListener('click', (e) => {
     const a = c && (c.ai.asks || [])[+i];
     const ref = a && a.refs[id];
     if (ref && ref.src) openSource(ref.src, ref.tab);
-  } else if (t.dataset.askRemove !== undefined) {
-    const c = aiEntry();
-    if (c && c.ai.asks) { c.ai.asks.splice(+t.dataset.askRemove, 1); saveStore(); rerender(); }
   }
 });
 document.addEventListener('submit', (e) => {
@@ -315,7 +332,4 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   const b = e.target.querySelector('[data-ask-go]');
   if (b && !b.disabled) runAsk(b);
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && $('#practice-modal')) { if (practice.mock) finishMock(); else closePractice(); }
 });

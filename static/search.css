@@ -1431,3 +1431,25 @@ a.btn:hover { text-decoration: none; }
   .btn:not(:disabled):hover, .src-chip:hover, .chip-btn:hover, .src-tile:hover, .link-row:hover { transform: none; }
   .home::after { margin: 0; }
 }
+
+/* ---------- home: the companies saved in this browser ---------- */
+.saved { width: 100%; max-width: 640px; margin-top: var(--space-10); text-align: left; }
+.saved h2 { font-size: 15px; font-weight: 700; margin-bottom: var(--space-3); }
+.saved-list { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.saved-row { display: flex; align-items: center; gap: var(--space-2); }
+.saved .src-tile { flex: 1; height: auto; min-height: 60px; padding: 10px var(--space-4); text-decoration: none; }
+.saved .st-text b { overflow-wrap: anywhere; }
+.saved .st-sub { display: block; }
+.saved .linkbtn { flex: none; width: 112px; }           /* wide enough for "Click again": nothing moves */
+.saved > .btn { margin-top: var(--space-3); }
+@media (max-width: 640px) {
+  .saved .mark, .saved .st-action { display: none; }
+  .auth .user { max-width: 110px; }
+}
+
+/* phones: a long button label wraps instead of pushing the page sideways */
+@media (max-width: 640px) {
+  .btn, .linkbtn { height: auto; max-width: 100%; white-space: normal; padding-top: 6px; padding-bottom: 6px; }
+  .btn { min-height: var(--control-h); }
+  .linkbtn, .btn.small { min-height: var(--control-h-sm); }
+}

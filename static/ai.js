@@ -4,7 +4,7 @@
        sources and tags each by subject, round and difficulty;
      - reads job descriptions of any layout (see jd.js);
      - reads searches the standard parser can't (see runSearch in search.js).
-   Results are kept in this tab with the pulled data. Uses helpers from search.js at call time. */
+   Results are saved with the pulled data (store.js). Uses helpers from search.js at call time. */
 
 const AI_PREF_KEY = 'prepify.ai.v1';          // this browser's choice: 'on' | 'off' (a per-viewer convenience)
 const AI_BATCH = 40;                          // the server's per-call limit (fits Groq's tokens-per-minute)
@@ -78,8 +78,8 @@ function openAiConsent(then) {
       <div class="ai-sends">
         <div class="xp-label">What is sent</div>
         <p>The questions you pull, any job description you add, and searches Prepify can't read are sent to
-          ${esc(aiProvider())}'s API to be processed. Your resume is sent only when you ask for the deeper resume match, and a practice answer only when you ask for feedback on it. The results come straight back to this tab,
-          and Prepify stores nothing on its server.${auth.ai && auth.ai.guard ? ' Text is screened first, and anything that tries to give the AI instructions is left out.' : ''}</p>
+          ${esc(aiProvider())}'s API to be processed. Your resume is sent only when you ask for the deeper resume match, and a practice answer only when you ask for feedback on it. The results come straight back and are saved
+          only in this browser, with the rest of your prep.${auth.ai && auth.ai.guard ? ' Text is screened first, and anything that tries to give the AI instructions is left out.' : ''}</p>
       </div>
       <p class="modal-note">AI assist works within a daily budget (${esc(auth.ai && auth.ai.tokens && auth.ai.tokens.user_budget ? fmtTokens(auth.ai.tokens.user_budget) : '50K')} tokens for you) and stops before the provider's limit.
         Only the question tidy-up runs on its own, and it pauses when less than 40% of your budget is left; everything else runs when you click, with its cost shown.
@@ -228,6 +228,7 @@ async function aiTidy(key, manual = false) {
   aiRefreshStrip();
   try {
     for (let i = 0; i < todo.length; i += AI_BATCH) {
+      if (!aiReady() || store.companies[key] !== c) break;      // turned off, deleted or signed out: send nothing more
       const chunk = todo.slice(i, i + AI_BATCH);
       const reps = Object.entries(c.ai.tags).filter(([k, a]) => a.k !== false && a.g === k).slice(-150);
       const r = await getJson('/api/ai/questions', {
@@ -297,7 +298,7 @@ function aiStripHtml(d) {
   if (st.status === 'paused' && sum.tidied < sum.total) {
     const n = sum.total - sum.tidied;
     return `<div class="ai-strip" id="ai-strip">${mark}
-      <div class="ai-strip-text"><b>Tidying paused to save your AI budget</b><span>${plural(n, 'question')} not tidied yet. Automatic tidying stops when less than 40% of today's budget is left.</span></div>
+      <div class="ai-strip-text"><b>Tidying paused to save your AI budget</b><span>${plural(n, 'question')} not tidied yet. ${esc(st.error)}</span></div>
       <div class="ai-strip-actions"><button class="btn small" data-ai-retry>Tidy now <span class="cost">· ~${fmtTokens(500 + 70 * n)} tokens</span></button></div>
     </div>`;
   }

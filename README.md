@@ -7,7 +7,10 @@ Type a query the way you would on Google, for example `Target Corporation interv
 ## Privacy by design: no database
 
 - The server is **stateless**. It only parses search queries and handles optional sign-in. It stores nothing.
-- Everything pulled from Glassdoor or AmbitionBox goes from the extension straight into **your browser tab** (`sessionStorage`). Closing the tab, signing out or clicking "clear this session's data" erases it.
+- Everything you pull, write or tick goes straight into **your own browser, on your computer** (IndexedDB), and stays there until you delete it or sign out. That includes practice answers, briefs, checklist progress, the job description and, if you added one, your resume text and its analysis.
+- The home page lists **your companies**, with a button to continue and a button to delete each one. **Delete all saved prep** in the side panel removes everything at once.
+- **Signing out erases your saved prep** from that browser, in every open Prepify tab. Do this on a shared computer. If your sign-in only runs out (you closed the browser, or Prepify restarted), your prep stays saved but hidden until you sign in with the same Google account. Another Google account never sees it.
+- It is saved in one browser only and is not backed up: clearing the browser's site data removes it too. Use **Download PDF** to keep a copy.
 - Prepify never sees your Glassdoor or AmbitionBox password. The extension reads those sites through your own Chrome, where you are already signed in.
 
 ## Two modes
@@ -18,7 +21,7 @@ Type a query the way you would on Google, for example `Target Corporation interv
 | Links to Glassdoor, AmbitionBox and Google for the company | yes | yes |
 | Pull questions, answers and reviews into Prepify | no | yes |
 | Source boxes, per-site view with answers, merged report | no | yes |
-| What Prepify keeps about you | nothing | your name and email in a session cookie, until you sign out or close the browser |
+| What Prepify keeps about you | nothing after you close the tab | your name and email in a session cookie, until you sign out or close the browser; your prep in your own browser, until you delete it or sign out |
 
 Signing in with Google only identifies you to Prepify. It can't log you in to Glassdoor or AmbitionBox, because Google sign-in tokens only work for the app they were issued to. That's why the extension uses your existing Chrome sessions for those sites.
 
@@ -82,14 +85,14 @@ You can also write it explicitly: `company:"Target" role:"Data Analyst" intervie
 
 ## Job description analysis
 
-Click **Add job description** on the home page, the results page or the side panel. Paste the JD or upload it (PDF, DOCX or TXT), and optionally add your resume. Prepify analyses it on the server, sends the result back and keeps nothing; the result lives in your tab like everything else. Works in guest mode too.
+Click **Add job description** on the home page, the results page or the side panel. Paste the JD or upload it (PDF, DOCX or TXT), and optionally add your resume. Prepify analyses it on the server, sends the result back and keeps nothing; the text and the result are saved in your browser like everything else. Works in guest mode too, where they are gone when you close the tab.
 
 The JD page has these tabs:
 
 - **Overview:** role, seniority, experience, work mode, location, salary, education, academic cut-offs, bond, shifts, plus the responsibilities, requirements and nice-to-haves.
 - **Skills:** every skill the JD asks for, marked required, nice to have or expected (DSA and OOP for engineering roles, SQL for data roles), with the JD line it came from and what to revise.
 - **Likely rounds:** predicted from the role family, seniority and skills, each with the reason and what to focus on, next to the rounds candidates actually reported.
-- **Prep plan:** skills ordered by what the JD stresses and what was actually asked, with a checklist of topics (progress saved in the tab), the company's reported questions and practice questions with LeetCode or GeeksforGeeks links.
+- **Prep plan:** skills ordered by what the JD stresses and what was actually asked, with a checklist of topics (progress is saved), the company's reported questions and practice questions with LeetCode or GeeksforGeeks links.
 - **Matching questions:** the pulled questions that touch the JD's skills, grouped by skill. Question cards everywhere get a *JD* tag and a *Matches your JD* filter.
 - **Resume match:** the share of required skills your resume shows, what's missing, and talking points.
 - **Questions to ask:** questions for the interviewer built from the JD, plus resume keywords.
@@ -119,7 +122,7 @@ A request that needed no new AI call doesn't count against the daily limit.
 
 **Prompt injection screening:** scraped questions, JDs and searches are first checked by Llama Prompt Guard 2 (`meta-llama/llama-prompt-guard-2-22m`). Text that tries to give the AI instructions is never sent to it: a flagged question is kept as pulled, a flagged JD gets the standard reading, and a flagged search uses the standard parser.
 
-The questions, JD and searches are sent to Groq's API and the results come straight back. The resume is sent only for the deeper resume match, and a practice answer only when you ask for feedback on it. Nothing is stored on any server. Each user gets `PREPIFY_AI_DAILY_LIMIT` AI requests a day (60 by default, counted in memory). Groq's free tier allows 8,000 tokens a minute for gpt-oss-120b, so questions go in batches of 40 and Prepify waits and retries when Groq asks it to. All AI code is in `ai.py`.
+The questions, JD and searches are sent to Groq's API and the results come straight back. The resume is sent only for the deeper resume match, and a practice answer only when you ask for feedback on it. Nothing is stored on any server. As of December 2026, [Groq's free plan](https://console.groq.com/docs/rate-limits.md) allows 10 requests a minute, 100 requests a day and 8,000 tokens a minute for each of the two AI models. Prepify stays under those limits: it keeps its own daily budget (`PREPIFY_AI_DAILY_LIMIT` changes the number of requests), sends questions in batches of 40, and waits and retries when Groq asks it to. When a limit is reached, Prepify says so, and everything except AI keeps working. All AI code is in `ai.py`.
 
 ## Using results
 
@@ -162,6 +165,7 @@ Share the folder or the zip. Your `.env` is not included, so your Groq key stays
 - **Port 5000 is fixed.** Google sign-in (`http://localhost:5000` is the authorised JavaScript origin) and the extension are both set up for it. If another program holds the port, Prepify says so. If Prepify is already running, starting it again just opens the browser.
 - **Don't build your Groq key into the app.** Anything inside the `.exe` can be extracted and your allowance used by others. Each person adds their own key.
 - **Windows SmartScreen** warns about unsigned apps ("More info" → "Run anyway"). Code-signing the `.exe` removes the warning.
+- **Smart App Control** (some Windows 11 PCs) can block an unsigned app outright: there is no "Run anyway" and the message mentions Smart App Control. [Windows has no way to allow a single app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions), so that PC can't run `Prepify.exe` as it is. Ask Animesh, or run Prepify from source with Python ([Run it](#run-it)).
 - The `.exe` runs on Windows only. Build on a Mac with the same command for a Mac version.
 - Running from source: `python app.py` now uses the waitress server and opens the browser. Set `PREPIFY_DEBUG=1` in `.env` for Flask's auto-reloading development server.
 
@@ -174,7 +178,8 @@ Share the folder or the zip. Your `.env` is not included, so your Groq key stays
 | `query_parser.py` | Understanding search queries: company, role, level, location, rounds, topics |
 | `jd.py`, `skills.py` | Job description and resume analysis, and the skills list with revision topics and practice questions |
 | `tests/` | `python -m pytest tests` |
-| `templates/search.html`, `static/search.*`, `static/jd.js`, `static/ai.js` | Search home page, results pages, JD page, AI assist and in-tab session store |
+| `templates/search.html`, `static/search.*`, `static/jd.js`, `static/ai.js` | Search home page, results pages, JD page, AI assist |
+| `static/store.js` | Saved prep: keeps it in the browser (IndexedDB), separately for each account, and in step between tabs |
 | `static/prep.js`, `static/practice.js`, `static/pdf.js` | Brief, model answers and resume match; practice, mock interviews and questions about results; PDF export |
 | `extension/` | Prepify Capture Chrome extension (Manifest V3) |
 | `build_exe.py`, `packaging/` | Builds the shareable Windows app into `desktop_app/` (and `dist/Prepify-windows.zip`), with its user guide and settings file |

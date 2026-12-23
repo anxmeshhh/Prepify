@@ -1,15 +1,15 @@
 // Prepify search page.
-// No database: everything pulled lives in this tab's sessionStorage and is gone when the tab closes.
+// Everything pulled is kept in this browser, on the person's own PC, until they delete it or sign out (store.js).
 // Guests get links only; signing in (Google) unlocks pulling sources into Prepify.
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 
 function esc(t) {
-  if (t === null || t === undefined) return '';
-  const d = document.createElement('div');
-  d.textContent = String(t);
-  return d.innerHTML;
+  // quotes too: scraped text also goes into attributes (title, data-q...), where a bare " would end the value
+  return String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
+// A link from a scraped page or typed in: only web addresses, never javascript: and the like.
+const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? esc(u) : '#';
 
 function fmtDate(iso) {
   if (!iso) return '';
@@ -27,6 +27,7 @@ async function getJson(url, opts = {}) {
     const err = new Error(body.error || `HTTP ${res.status}`);
     err.status = res.status;
     err.body = body;
+    if (res.status === 401 && !url.startsWith('/api/auth/')) signInEnded();
     throw err;
   }
   return body;
@@ -77,7 +78,7 @@ const SITES = {
   }
 };
 const PULLABLE = Object.keys(SITES).filter(k => !SITES[k].linkOnly);
-const OFFICIAL_LINKS = {};          // company (lower case) -> careers link the user added this session
+const OFFICIAL_LINKS = {};          // company (lower case) -> careers link the user added (until reload)
 const GOOGLE = {
   mark: 'g', color: 'var(--purple)', host: 'google.com',
   url: (n) => `https://www.google.com/search?q=${encodeURIComponent(n + ' interview questions experience')}`
@@ -202,22 +203,6 @@ function practiceLinks(q) {
     <a href="${gfg}" target="_blank" rel="noopener noreferrer">Search GeeksforGeeks ↗</a></div>`;
 }
 
-// ---------- session store (this tab only) ----------
-const STORE_KEY = 'prepify.session.v1';
-function loadStore() {
-  try { return JSON.parse(sessionStorage.getItem(STORE_KEY)) || { companies: {} }; }
-  catch (e) { return { companies: {} }; }
-}
-let store = loadStore();
-function saveStore() {
-  try { sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* storage full or blocked */ }
-}
-function clearStore() {
-  store = { companies: {} };
-  ai.state = {};
-  try { sessionStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
-}
-
 // ---------- the same thing is stored once ----------
 // Pulling again, retrying, parallel article tabs and the same page reached by two links all deliver items
 // that are already here, often with small differences: "Q1." numbering, case, spacing, punctuation, a
@@ -256,6 +241,7 @@ function mergeExperience(into, x) {
 // needs re-pulling.
 function normalizeStore() {
   Object.values(store.companies).forEach(c => {
+    c.ai = c.ai || { tags: {} };            // here, so that only opening a company never counts as a change
     const qs = new Map();
     cleanQuestions(c.questions).forEach(q => {
       const k = q.source + '|' + dupKey(q.text);
@@ -278,7 +264,6 @@ function normalizeStore() {
   });
   saveStore();
 }
-normalizeStore();
 
 // Adds what the extension captured. Each question, review and experience is kept once per site (see dupKey);
 // a repeat adds only what is new (an answer, a longer text). Returns how many new items were added.
@@ -286,7 +271,7 @@ function addCapture(payload, fallbackCompany) {
   const name = (payload.company_name || fallbackCompany || '').trim();
   if (!name) return 0;
   const key = name.toLowerCase();
-  const c = store.companies[key] || (store.companies[key] = { name, questions: [], reviews: [] });
+  const c = store.companies[key] || (store.companies[key] = { name, questions: [], reviews: [], ai: { tags: {} } });
   c.experiences = c.experiences || [];
   c.official = c.official || [];
   const src = payload.source || 'Unknown';
@@ -346,6 +331,7 @@ async function loadAuth() {
     auth.sources = r.sources || {};
     auth.ai = r.ai || null;
   } catch (e) { /* server offline: stay guest */ }
+  if (auth.user) await openStore(auth.user.email);      // saved prep is read only once we know whose it is
   auth.ready = true;
   renderAuth();
 }
@@ -353,26 +339,35 @@ async function loadAuth() {
 function renderAuth() {
   $$('[data-auth]').forEach(el => {
     el.innerHTML = auth.user
-      ? `<span class="user" title="${esc(auth.user.email)}">${esc(auth.user.name)}</span><button class="linkbtn" data-signout>Sign out</button>`
+      ? `<span class="user" title="${esc(auth.user.email)}">${esc(auth.user.name)}</span><button class="linkbtn danger" data-signout title="Signing out erases your saved prep from this browser">Sign out</button>`
       : `<span class="guest-tag">Guest</span><button class="btn small" data-signin>Sign in</button>`;
   });
   $$('[data-signin]').forEach(b => b.onclick = openSignin);
-  $$('[data-signout]').forEach(b => b.onclick = signOut);
+  $$('[data-signout]').forEach(b => confirmClick(b, signOut, 'Erase and sign out'));
   $('#mode-line').innerHTML = auth.user
-    ? `<span>Signed in as <b>${esc(auth.user.name)}</b>. Pulled data stays in this tab only and is gone when you close it.</span>`
-    : `<span>Guest mode shows links only. Sign in with Google to pull questions, answers and experiences into Prepify.</span>
+    ? `<span>Signed in as <b>${esc(auth.user.name)}</b>. Your prep is saved in this browser, on this computer, until you delete it or sign out.</span>`
+    : `<span>Guest mode shows links only. Sign in with Google to pull questions, answers and experiences into Prepify, or to get back to prep you saved here.</span>
        <button class="linkbtn accent" data-signin>Sign in with Google</button>`;
   $$('#mode-line [data-signin]').forEach(b => b.onclick = openSignin);
 }
 
 function openSignin() {
+  document.body.appendChild($('#signin-modal'));      // above any dialog already open
   $('#signin-modal').classList.remove('hidden');
   const setup = !auth.clientId;
   $('#signin-setup').classList.toggle('hidden', !setup);
   $('#gsi-button').classList.toggle('hidden', setup);
   if (setup) return;
+  let tries = 0;
   const draw = () => {
-    if (!(window.google && google.accounts && google.accounts.id)) return setTimeout(draw, 300);
+    if ($('#signin-modal').classList.contains('hidden')) return;
+    if (!(window.google && google.accounts && google.accounts.id)) {
+      if (++tries === 25) {
+        $('#gsi-button').innerHTML = `<p class="form-error" role="alert">Google's sign-in button didn't load. Check the internet connection, turn off any VPN or ad blocker for this page, then reload it.</p>`;
+      }
+      return setTimeout(draw, 300);
+    }
+    if (tries >= 25) $('#gsi-button').innerHTML = '';
     google.accounts.id.initialize({ client_id: auth.clientId, callback: onCredential });
     google.accounts.id.renderButton($('#gsi-button'), { theme: 'filled_black', size: 'large', text: 'signin_with', shape: 'rectangular' });
   };
@@ -382,8 +377,11 @@ function openSignin() {
 async function onCredential(resp) {
   try {
     const r = await getJson('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential: resp.credential }) });
+    if (saved.last && saved.last !== r.user.email) leaveAccount();     // someone else: nothing of the last person stays
     auth.user = r.user;
     try { auth.ai = (await getJson('/api/auth/config')).ai || auth.ai; } catch (e) { /* keep what we had */ }
+    await openStore(auth.user.email);
+    saved.channel.postMessage({ type: 'account', owner: auth.user.email });
     $('#signin-modal').classList.add('hidden');
     renderAuth();
     rerender();
@@ -393,13 +391,84 @@ async function onCredential(resp) {
   }
 }
 
+// Signing out erases the saved prep first (shared PCs), then tells the other Prepify tabs.
 async function signOut() {
-  try { await getJson('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+  const owner = saved.owner;
+  let erased = true;
+  leaveAccount();                                  // off the screen at once
+  try { await wipeStore(owner); } catch (e) { erased = false; }
+  try { await getJson('/api/auth/logout', { method: 'POST' }); } catch (e) { /* server stopped: nothing left to sign out of */ }
+  saved.channel.postMessage({ type: 'account', owner: null });
+  toast(erased ? 'Signed out. Your saved prep was erased from this browser.'
+    : "Signed out, but the browser didn't let Prepify erase your saved prep. Sign in and out again, or clear this site's data in the browser settings.");
+}
+
+// Takes everything of the account off this tab's screen; what is saved is not touched.
+function leaveAccount() {
   auth.user = null;
-  clearStore();                              // signing out also wipes everything pulled in this tab
-  Object.keys(pulls).forEach(k => delete pulls[k]);
+  ai.state = {};
+  dropPulls();
+  loginQueue.length = 0;
+  practice.mock = null;
+  diag.active = false;
+  $$('.modal').forEach(m => m.id === 'signin-modal' ? m.classList.add('hidden')
+    : ['welcome-modal', 'groq-modal'].includes(m.id) || m.remove());
+  closeStore();
   renderAuth();
   rerender();
+}
+
+// Someone signed in or out in another tab: ask the server who is signed in now and show only their prep.
+async function recheckAccount() {
+  leaveAccount();
+  await loadAuth();
+  rerender();
+}
+
+// The server no longer knows us (Prepify was restarted, or the sign-in ran out) although nobody signed out.
+// Show the sign-in button instead of leaving "Sign out", which would erase everything, as the only way on.
+async function signInEnded() {
+  if (!signedIn()) return;
+  await flushStore();
+  if (!signedIn() || saved.problem) return;        // unsaved work exists only on this screen: leave it there
+  auth.user = null;
+  closeStore();
+  renderAuth();
+  rerender();
+  toast('Your sign-in ran out. Your prep is still saved: sign in again to see it.');
+}
+
+// The browser going back to a page it kept in memory: the account may have changed meanwhile.
+window.addEventListener('pageshow', (e) => { if (e.persisted) recheckAccount(); });
+window.addEventListener('pagehide', keepUnsaved);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (saved.timer) flushStore(); }
+  else if (saved.stale) { saved.stale = false; rerender(); }
+});
+
+// Records another tab changed or deleted (called by store.js).
+function onStoreChanged(ids) {
+  ids.forEach(id => { if (id !== 'jd' && !getRecord(store, id)) dropPulls(id.slice(2)); });
+  if (document.hidden) saved.stale = true; else rerender();
+}
+
+// Saving failed (called by store.js, once until saving works again).
+function onSaveProblem(e) {
+  const full = !e || e.name === 'QuotaExceededError';
+  const el = setupModal('save-modal', `
+    <div class="modal-box">
+      <h2 id="save-title">${full ? 'No space left to save your prep' : "Prepify couldn't save your prep"}</h2>
+      <p class="modal-sub">Everything on screen still works, but <b>anything new will be lost when you close this tab</b>.</p>
+      <ol class="login-steps">
+        ${full ? '<li>Free some space on this computer, or delete companies you no longer need on the Prepify home page.</li>'
+          : '<li>Check that the browser allows this site to store data, and that this is not a private window.</li>'}
+        <li>Keep this tab open. Prepify tries again each time something changes.</li>
+        <li>To keep a copy now, open the company and click <b>Download PDF</b>.</li>
+      </ol>
+      <div class="login-actions"><button class="btn primary" type="button" data-close>OK</button></div>
+    </div>`, { closable: true });
+  el.setAttribute('aria-labelledby', 'save-title');
+  el.querySelector('[data-close]').onclick = () => el.remove();
 }
 
 $('#signin-close').onclick = () => $('#signin-modal').classList.add('hidden');
@@ -408,6 +477,15 @@ $('#signin-modal').onclick = (e) => { if (e.target.id === 'signin-modal') $('#si
 // ---------- pulling sources into Prepify (signed-in only, via the Prepify Capture extension) ----------
 const pulls = {};                       // `${company}|${site}` -> { status, step, added }
 const pullKey = (company, site) => `${company.toLowerCase()}|${site}`;
+// Pulls still running when their company was deleted or the person signed out: their results are thrown away.
+const droppedPulls = new Set();
+function dropPulls(companyKey = null) {
+  Object.keys(pulls).forEach(k => {
+    if (companyKey !== null && !k.startsWith(companyKey + '|')) return;
+    if (pulls[k].status === 'working') droppedPulls.add(k);
+    delete pulls[k];
+  });
+}
 const hasExtension = () => !!document.documentElement.dataset.prepifyExt;
 
 // A pull still running for a site is not started again (double clicks, "Pull all" while one runs);
@@ -422,6 +500,7 @@ function pullSources(company, sites = PULLABLE) {
   if (!signedIn()) { openSignin(); return; }
   sites = sites.filter(s => SITES[s] && !SITES[s].linkOnly && !pullRunning(company, s));
   if (!sites.length) { toast('Those sources are already being pulled.'); return; }
+  sites.forEach(s => droppedPulls.delete(pullKey(company, s)));
   const viaServer = sites.filter(s => s === 'Official' || (s === 'Reddit' && auth.sources.reddit_api));
   const viaExtension = sites.filter(s => !viaServer.includes(s));
   viaServer.forEach(s => pullFromServer(company, s));
@@ -429,7 +508,27 @@ function pullSources(company, sites = PULLABLE) {
   if (!hasExtension()) { showExtensionNotice(); return; }
   viaExtension.forEach(site => { pulls[pullKey(company, site)] = { status: 'working', at: Date.now(), step: LOCATED_SITES.includes(site) ? 'finding the company page' : 'starting' }; });
   refreshBoxes();
+  setTimeout(expirePulls, PULL_STALE_MS + 1000);
   startExtensionPull(company, viaExtension);
+}
+
+// A pull that went silent (the extension was stopped) counts as timed out, so its tile can be clicked again.
+function expirePulls() {
+  const working = Object.values(pulls).filter(p => p.status === 'working');
+  const silent = working.filter(p => Date.now() - (p.at || 0) >= PULL_STALE_MS);
+  silent.forEach(p => { p.status = 'timeout'; });
+  if (silent.length) refreshBoxes();
+  if (working.length > silent.length) setTimeout(expirePulls, 10000);
+}
+
+// On a source's own page there is no tile to show how "Pull again" went.
+function syncPullAgain(site = null, status = null) {
+  const b = $('#refresh-src');
+  if (!b || !lastData) return;
+  const busy = pullRunning(companyName(lastData), b.dataset.src);
+  b.disabled = busy;
+  b.textContent = busy ? 'Pulling…' : 'Pull again';
+  if (site === b.dataset.src && RETRYABLE.includes(status)) toast(`${site}: ${STATUS_INFO[status].text.toLowerCase()}. What you already have is kept.`);
 }
 
 // Code360 and PrepInsta file companies under names that can't be guessed (TCS is tata-consultancy-services),
@@ -445,6 +544,7 @@ async function startExtensionPull(company, sites) {
   await Promise.all(sites.filter(s => LOCATED_SITES.includes(s)).map(async (site) => {
     try {
       const r = await getJson(`/api/sources/locate?site=${encodeURIComponent(site)}&company=${encodeURIComponent(company)}`);
+      if (droppedPulls.has(pullKey(company, site))) return;
       if (!r.covered) {
         pulls[pullKey(company, site)] = { status: 'not-covered', detail: r.message };
         noteDiag(site, 'not-found', { detail: r.message });
@@ -461,23 +561,27 @@ async function startExtensionPull(company, sites) {
 // Sources the Prepify server reads through an official API (nothing is stored there).
 async function pullFromServer(company, site) {
   const key = pullKey(company, site);
-  pulls[key] = { status: 'working', at: Date.now(), step: 'searching ' + site };
+  const run = pulls[key] = { status: 'working', at: Date.now(), step: 'searching ' + site };
   refreshBoxes();
   try {
     const link = site === 'Official' ? OFFICIAL_LINKS[company.toLowerCase()] : null;
     const payload = await getJson(`/api/sources/${site.toLowerCase()}?company=${encodeURIComponent(company)}` +
                                   (link ? `&url=${encodeURIComponent(link)}` : ''));
+    if (pulls[key] !== run) return;                // deleted or signed out meanwhile
     const added = addCapture(payload, company);
     const any = (payload.experiences || []).length || (payload.questions || []).length || (payload.official || []).length;
     pulls[key] = { status: any ? 'done' : 'empty', added };
     noteDiag(site, any ? 'done' : 'empty', { added });
     rerender();
+    syncPullAgain(site, pulls[key].status);
   } catch (e) {
+    if (pulls[key] !== run) return;
     const needsUrl = site === 'Official' && !!(e.body && e.body.needs_url);
     const why = needsUrl && e.body.reason !== 'unknown' ? e.message : null;
     pulls[key] = { status: needsUrl ? 'needs-url' : 'error', detail: why || (needsUrl ? null : e.message), tried: e.body && e.body.tried };
     noteDiag(site, needsUrl ? 'needs-url' : 'error', { detail: e.message });
     refreshBoxes();
+    syncPullAgain(site, pulls[key].status);
     if (needsUrl) askOfficialLink(company, why, e.body && e.body.tried);
   }
 }
@@ -499,7 +603,7 @@ function askOfficialLink(company, why = null, tried = null) {
       <p class="modal-sub">${why ? `${esc(why)} Paste a different official page, such as its campus hiring or selection process page,`
         : `Prepify doesn't know ${esc(company)}'s official careers or campus-hiring page yet. Paste its link`}
         and Prepify reads the eligibility, selection process and test pattern from it.</p>
-      ${tried ? `<p class="modal-note">Tried: <a href="${esc(tried)}" target="_blank" rel="noopener noreferrer">${esc(tried)} ↗</a></p>` : ''}
+      ${tried ? `<p class="modal-note">Tried: <a href="${safeUrl(tried)}" target="_blank" rel="noopener noreferrer">${esc(tried)} ↗</a></p>` : ''}
       <input class="qa-filter" id="official-url" type="url" required placeholder="https://www.company.com/careers" aria-label="Careers page link" />
       <div class="login-actions">
         <button class="btn primary" type="submit">Read official page</button>
@@ -534,7 +638,7 @@ window.addEventListener('message', (e) => {
     if (!$('#stale-notice')) {
       $('#report').insertAdjacentHTML('afterbegin', `
         <div class="notice" id="stale-notice">
-          <b>Prepify Capture was updated.</b> Reload this page to reconnect. Your pulled data in this tab is kept.
+          <b>Prepify Capture was updated.</b> Reload this page to reconnect. Your saved prep is kept.
           <div><button class="btn primary" onclick="location.reload()">Reload page</button></div>
         </div>`);
     }
@@ -548,7 +652,9 @@ window.addEventListener('message', (e) => {
     rerender();
     return;
   }
-  if (m.type !== 'research:update') return;
+  if (m.type !== 'research:update' || !signedIn()) return;
+  const dropped = pullKey(m.company, m.site);
+  if (droppedPulls.has(dropped)) { if (m.status !== 'working') droppedPulls.delete(dropped); return; }
   if (m.status === 'login' || m.status === 'blocked') {
     noteDiag(m.site, m.status, { detail: m.detail, outline: m.outline });
     pulls[pullKey(m.company, m.site)] = { status: m.status, detail: m.detail };
@@ -571,6 +677,7 @@ window.addEventListener('message', (e) => {
   pulls[pullKey(m.company, m.site)] = { status: m.status, step: m.step, added, detail: m.detail, at: Date.now() };
   if (m.status !== 'working') noteDiag(m.site, m.status, { added, detail: m.detail, outline: m.outline });
   m.status === 'done' ? rerender() : refreshBoxes();
+  syncPullAgain(m.site, m.status);
 });
 
 // ---------- sign-in prompt: a source needs the user to sign in (or pass a check) first ----------
@@ -637,11 +744,11 @@ function confirmClick(btn, act, label = 'Click again to confirm') {
   if (!btn) return;
   btn.onclick = () => {
     if (btn.dataset.armed) { clearTimeout(btn._disarm); act(); return; }
-    const before = btn.textContent;
+    const before = btn.innerHTML;
     btn.dataset.armed = '1';
     btn.textContent = label;
     btn.classList.add('armed');
-    btn._disarm = setTimeout(() => { delete btn.dataset.armed; btn.textContent = before; btn.classList.remove('armed'); }, 4000);
+    btn._disarm = setTimeout(() => { delete btn.dataset.armed; btn.innerHTML = before; btn.classList.remove('armed'); }, 4000);
   };
 }
 
@@ -651,7 +758,7 @@ function toast(text) {
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove('show'), 4000);
+  toast.timer = setTimeout(() => t.classList.remove('show'), Math.max(4000, text.length * 80));    // long enough to read
 }
 
 // ---------- source check: pull every source, time it, report exactly what happened ----------
@@ -763,7 +870,60 @@ function showHome() {
   $('#results').classList.add('hidden');
   document.title = 'Prepify';
   $('#home-q').focus();
+  renderSaved();
   typeExamples();
+}
+
+// ---------- home: the companies saved in this browser ----------
+const SAVED_SHOWN = 5;
+let savedAll = false;                              // "Show all" was clicked
+
+function savedAmount(c) {
+  const n = (list, word) => list && list.length ? plural(list.length, word) : '';
+  return [n(pulledQuestions({ questions: aiApply(c, c.questions),
+                              experiences: (c.experiences || []).map(x => ({ ...x, questions: aiApply(c, x.questions, false) })) }), 'question'),
+          n(c.experiences, 'experience'), n(c.official, 'official page'), n(c.reviews, 'review')].filter(Boolean).join(' · ') || 'Nothing pulled yet';
+}
+
+function renderSaved() {
+  const el = $('#saved');
+  if ($('#home').classList.contains('hidden')) return;
+  const when = (id) => saved.at.get(id) || Date.now();
+  const rows = saved.owner ? Object.entries(store.companies).map(([key, c]) => ({ key, c, at: when('c:' + key) })).sort((a, b) => b.at - a.at) : [];
+  const jd = saved.owner && jdNow();
+  el.classList.toggle('hidden', !rows.length && !jd);
+  const row = (tag, attrs, mark, color, title, sub, del, what) => `<li class="saved-row">
+      <${tag} class="src-tile" ${attrs}>
+        <span class="mark" style="--c:${color}">${esc(mark)}</span>
+        <span class="st-text"><b>${esc(title)}</b><span class="st-sub">${esc(sub)}</span></span>
+        <span class="st-action">Continue</span>
+      </${tag}>
+      <button class="linkbtn danger" type="button" ${del}>Delete<span class="visually-hidden"> ${esc(what)}</span></button>
+    </li>`;
+  const shown = savedAll ? rows : rows.slice(0, SAVED_SHOWN);
+  el.innerHTML = `<h2>Your companies</h2>
+    <ul class="saved-list">
+      ${shown.map(({ key, c, at }) => row('a', `href="${urlFor(c.name + ' interview questions')}" data-nav`, c.name[0].toUpperCase(), 'var(--accent)',
+        c.name, `${savedAmount(c)} · updated ${fmtDate(at)}`, `data-saved-del="${esc(key)}"`, c.name)).join('')}
+      ${jd ? row('button', 'type="button" data-saved-jd', 'JD', 'var(--purple)', 'Job description',
+        [jd.role || jd.analysis.title, jd.company || jd.analysis.company, jd.resumeText || jd.analysis.resume ? 'includes your resume' : '',
+          'updated ' + fmtDate(when('jd'))].filter(Boolean).join(' · '), 'data-saved-jd-del', 'the job description') : ''}
+    </ul>
+    ${rows.length > shown.length ? `<button class="btn small" type="button" data-saved-all>Show all ${rows.length} companies</button>` : ''}`;
+  $$('[data-saved-del]').forEach(b => confirmClick(b, () => {
+    dropPulls(b.dataset.savedDel);
+    delete store.companies[b.dataset.savedDel];
+    flushStore();
+    renderSaved();
+  }, 'Click again'));
+  const openJd = $('[data-saved-jd]');
+  if (openJd) openJd.onclick = async () => {
+    if (!jd.company) { openJdModal('confirm'); return; }          // closed before the company was checked
+    go(await queryFor(jd.company, jd.role), true, 'JD');
+  };
+  confirmClick($('[data-saved-jd-del]'), () => { delete store.jd; flushStore(); renderSaved(); }, 'Click again');
+  const all = $('[data-saved-all]');
+  if (all) all.onclick = () => { savedAll = true; renderSaved(); };
 }
 
 // The empty home search box types example searches into its placeholder, slowly, to show what works.
@@ -894,12 +1054,14 @@ document.addEventListener('click', (e) => {
 window.addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
   const q = params.get('q');
+  practice.mock = null;                    // its questions belong to the page being left
+  closePractice();
   q ? go(q, false, params.get('src')) : showHome();
 });
 
 // ---------- search ----------
 let lastParsed = null;   // { query, parsed } from the server
-let lastData = null;     // parsed + this tab's data for the company
+let lastData = null;     // parsed + the saved data for the company
 
 function buildData() {
   const p = lastParsed.parsed;
@@ -918,7 +1080,9 @@ function buildData() {
            role_matched: roleMatched };
 }
 
+let searchRun = 0;
 async function runSearch(q, src) {
+  const run = ++searchRun;                 // a newer search takes over: an older reply must not replace it
   $('#home').classList.add('hidden');
   $('#results').classList.remove('hidden');
   $('#top-q').value = q;
@@ -926,31 +1090,67 @@ async function runSearch(q, src) {
   document.title = q + ' - Prepify';
   try {
     if (!lastParsed || lastParsed.query !== q) {
+      lastParsed = null;
       $('#understood').textContent = 'Searching…';
       $('#report').innerHTML = '';
       $('#panel').innerHTML = '';
       const known = Object.values(store.companies).map(c => c.name);
       const qs = 'q=' + encodeURIComponent(q) + known.map(k => '&known=' + encodeURIComponent(k)).join('');
-      lastParsed = await getJson('/api/parse?' + qs);
-      if (aiReady() && aiWantsParse(lastParsed.parsed)) {
+      let read = await getJson('/api/parse?' + qs);
+      if (run !== searchRun) return;
+      if (aiReady() && aiWantsParse(read.parsed)) {
         $('#understood').textContent = 'Reading your search with AI…';
-        lastParsed = await aiParse(lastParsed);
+        read = await aiParse(read);
+        if (run !== searchRun) return;
       }
+      lastParsed = read;
     }
     rerender(src);
     window.scrollTo(0, 0);
   } catch (e) {
+    if (run !== searchRun) return;
     $('#understood').textContent = '';
     $('#report').innerHTML = `<div class="empty"><h3>Search failed</h3>${esc(e.message)}</div>`;
   }
 }
 
-function rerender(src = currentSrc()) {
+// A re-render because data arrived must not take what the person is typing, filtering or reading.
+function keepScreen() {
+  const active = document.activeElement;
+  const caret = active && active.selectionStart;
+  const typed = [...$$('#results input[id]')].filter(i => i.id !== 'top-q' && i.type !== 'checkbox' && i.value !== i.defaultValue).map(i => [i.id, i.value]);
+  const editing = $('#u-form') && !$('#u-form').classList.contains('hidden');
+  const notices = [...$$('#report > .notice[id]')];
+  const open = [...$$('#report details')].map(x => x.open);
+  const chip = $('#tab-body button.chip-btn.active');
+  const by = chip && ['subject', 'outcome', 'level'].find(k => chip.dataset[k]);
+  return () => {
+    $('#report').prepend(...notices);
+    const details = [...$$('#report details')];
+    if (details.length === open.length) details.forEach((x, i) => { x.open = open[i]; });
+    const same = by && [...$$('#tab-body button.chip-btn')].find(b => b.dataset[by] === chip.dataset[by]);
+    if (same) same.click();
+    if (editing && $('#u-form')) $('#u-form').classList.remove('hidden');
+    typed.forEach(([id, value]) => {
+      const box = document.getElementById(id);
+      if (box) { box.value = value; box.dispatchEvent(new Event('input')); }
+    });
+    const again = active && active.id && !active.isConnected && document.getElementById(active.id);
+    if (again) { again.focus({ preventScroll: true }); if (typeof caret === 'number' && again.setSelectionRange) again.setSelectionRange(caret, caret); }
+  };
+}
+
+// src is given only when moving to another page; without it the current page is redrawn in place.
+function rerender(src) {
+  renderSaved();
   if (!lastParsed || $('#results').classList.contains('hidden')) return;
+  const restore = src === undefined ? keepScreen() : null;
+  if (src === undefined) src = currentSrc();
   lastData = buildData();
   if (src === 'JD' && jdNow()) renderJdPage(lastData);
   else if (!signedIn()) renderGuest(lastData);
   else render(lastData, src);
+  if (restore) restore();
   aiSchedule();
 }
 
@@ -1018,7 +1218,7 @@ function renderGuest(d) {
     </header>
     ${jdBanner(d)}
     <div class="link-grid">${links.map(([label, s]) => `
-      <a class="link-row" href="${s.url(name)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}: ${esc(name)} (opens in a new tab)">
+      <a class="link-row" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}: ${esc(name)} (opens in a new tab)">
         <span class="mark" style="--c:${s.color}">${esc(s.mark)}</span>
         <span class="lr-text"><b>${esc(label)}</b><span>${esc(label === 'Google' ? 'Web results' : s.host)}</span></span>
         <span class="lr-arrow" aria-hidden="true">↗</span>
@@ -1149,7 +1349,7 @@ function sourcesHtml(groups, name) {
     <div class="source-more">
       ${rest.length ? `<span class="source-more-label">${tiles.length ? 'More sources' : 'Sources'}</span>${rest.map(chip).join('')}` : ''}
       ${linkOnly.map(([label, s]) => `
-        <a class="src-chip link" href="${s.url(name)}" target="_blank" rel="noopener noreferrer" title="${esc(label)} allows links only; opens in a new tab">
+        <a class="src-chip link" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" title="${esc(label)} allows links only; opens in a new tab">
           <span class="mark tiny" style="--c:${s.color}">${esc(s.mark)}</span>${esc(label)}<span class="plus" aria-hidden="true">↗</span>
         </a>`).join('')}
     </div>`;
@@ -1196,6 +1396,7 @@ function renderDashboard(d, groups) {
   $('#report').innerHTML = html;
   wireDashHead(name);
   wireBrief(d);
+  wireAsk();
   wireCards(name);
   wireJdBanner(d);
   wireAiStrip();
@@ -1333,6 +1534,7 @@ function wireCards(name) {
 // re-render just the boxes (keeps scroll position)
 function refreshBoxes() {
   if (!lastData || !signedIn()) return;
+  syncPullAgain();
   const box = $('#sources');
   if (!box) return;
   const name = companyName(lastData);
@@ -1384,7 +1586,7 @@ function renderSourcePage(d, g, groups) {
       <div class="head-actions">
         <button class="btn primary" data-pdf="${esc(g.name)}">Download PDF</button>
         ${SITES[g.name] && !SITES[g.name].linkOnly ? `<button class="btn" id="refresh-src" data-src="${esc(g.name)}">Pull again</button>` : ''}
-        ${s.url && s.url(name) ? `<a class="btn" href="${s.url(name)}" target="_blank" rel="noopener noreferrer">Open ${esc(g.name)} ↗</a>` : ''}
+        ${s.url && s.url(name) ? `<a class="btn" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer">Open ${esc(g.name)} ↗</a>` : ''}
       </div>
     </header>
 
@@ -1412,7 +1614,8 @@ function renderSourcePage(d, g, groups) {
 
   $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   const rb = $('#refresh-src');
-  if (rb) rb.onclick = () => { pullSources(name, [rb.dataset.src]); rb.textContent = 'Pulling…'; rb.disabled = true; };
+  if (rb) rb.onclick = () => pullSources(name, [rb.dataset.src]);
+  syncPullAgain();
   showTab(tab);
   wirePdf();
 }
@@ -1422,7 +1625,7 @@ function tabBody(k, g, groups) {
     return `<div class="official-list">${g.official.map(pg => `
       <article class="official-page">
         <header>
-          <a class="thread-title" href="${esc(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.title)} ↗</a>
+          <a class="thread-title" href="${safeUrl(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.title)} ↗</a>
           <div class="thread-meta">Official page · read ${fmtDate(pg.created_at)}</div>
         </header>
         ${(pg.sections || []).map(sec => `
@@ -1476,8 +1679,8 @@ function tabBody(k, g, groups) {
     return `<div class="thread-list">${threads.map(x => `
       <article class="thread">
         <header>
-          <a class="thread-title" href="${esc(x.url || '#')}" target="_blank" rel="noopener noreferrer">${esc(x.role || 'Discussion')}</a>
-          <div class="thread-meta">${esc([x.location, x.date].filter(Boolean).join(' · '))}${x.score ? ` · ▲ ${esc(x.score)}` : ''}${x.comments ? ` · ${plural(x.comments, 'comment')}` : ''}</div>
+          <a class="thread-title" href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.role || 'Discussion')}</a>
+          <div class="thread-meta">${esc([x.location, x.date].filter(Boolean).join(' · '))}${x.score ? ` · ▲ ${esc(x.score)}` : ''}${x.comments ? ` · ${esc(plural(x.comments, 'comment'))}` : ''}</div>
         </header>
         ${x.process ? `<details class="thread-post"><summary>Original post</summary>${richText(x.process)}</details>` : ''}
         <ul class="xp-discussion">${x.discussion.map(c => `<li><span class="score">▲ ${esc(c.score)}</span>${richText(c.text)}</li>`).join('')}</ul>
@@ -1489,7 +1692,7 @@ function tabBody(k, g, groups) {
   return `<p class="sub">Every item on this page came from one of these pages.</p>
     ${[...g.pages.values()].map(pg => `
       <div class="result">
-        <div class="title"><a href="${esc(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.url)}</a></div>
+        <div class="title"><a href="${safeUrl(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.url)}</a></div>
         <div class="meta">${plural(pg.items, 'item')} · pulled ${fmtDate(pg.saved)}</div>
       </div>`).join('')}`;
 }
@@ -1596,7 +1799,7 @@ function xpCard(x, i) {
         ${block('Tips', para(x.tips))}
         ${(x.discussion || []).length ? block(`Discussion · top ${plural(x.discussion.length, 'comment')}`,
           `<ul class="xp-discussion">${x.discussion.map(c => `<li><span class="score">▲ ${esc(c.score)}</span>${richText(c.text)}</li>`).join('')}</ul>`) : ''}
-        ${x.url ? `<div class="meta">Pulled ${fmtDate(x.created_at)} · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Source page</a></div>` : ''}
+        ${x.url ? `<div class="meta">Pulled ${fmtDate(x.created_at)} · <a href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer">Source page</a></div>` : ''}
       </div>
     </details>`;
 }
@@ -1644,7 +1847,7 @@ function qaCard(q, i, site, alsoOn) {
 function reviewHtml(r) {
   return `
     <div class="result">
-      <div class="title">${esc(r.title || r.job_title || 'Review')}${r.rating ? ` · ${r.rating}/5` : ''}</div>
+      <div class="title">${esc(r.title || r.job_title || 'Review')}${r.rating ? ` · ${esc(r.rating)}/5` : ''}</div>
       ${r.pros ? `<div class="pros"><b>Pros</b>${esc(tidyText(r.pros))}</div>` : ''}
       ${r.cons ? `<div class="cons"><b>Cons</b>${esc(tidyText(r.cons))}</div>` : ''}
       ${r.body ? richText(r.body) : ''}
@@ -1659,16 +1862,16 @@ function renderPanel(name, d) {
       ${jdPanelHtml()}
       ${aiPanelHtml()}
       <div class="panel-sep"></div>
-      <h3>This session</h3>
+      <h3>Your saved prep</h3>
       ${hasExtension() ? '' : '<p class="note warn">The Prepify Capture extension isn\'t connected, so sources can\'t be pulled.</p>'}
       <button class="linkbtn" id="panel-check">Run source check</button>
-      <button class="linkbtn danger" id="panel-clear">Clear this session's data</button>
-      <p class="note">Pulled data lives only in this browser tab. Closing the tab or signing out erases it.</p>
+      <button class="linkbtn danger" id="panel-clear">Delete all saved prep</button>
+      <p class="note">Saved in this browser, on this computer, until you delete it or sign out. None of it is stored on a server.</p>
     </div>`;
   wireAiPanel();
   wireJdPanel(d);
   $('#panel-check').onclick = () => runSourceCheck(name);
-  confirmClick($('#panel-clear'), () => { clearStore(); Object.keys(pulls).forEach(k => delete pulls[k]); rerender(); });
+  confirmClick($('#panel-clear'), () => { dropPulls(); ai.state = {}; store.companies = {}; delete store.jd; flushStore(); rerender(); });
 }
 
 // ---------- wiring ----------
@@ -1681,18 +1884,47 @@ $('#home-research').onclick = async () => {
   const q = $('#home-q').value.trim();
   if (!q) { $('#home-q').focus(); return; }
   await go(q);
-  if (signedIn() && lastData && lastData.parsed.company) pullSources(companyName(lastData));
+  if (signedIn() && lastParsed && lastParsed.query === q && lastData.parsed.company) pullSources(companyName(lastData));
 };
 
-// "/" focuses the search box
+// ---------- dialogs and the keyboard ----------
+const topDialog = () => [...$$('.modal:not(.hidden)')].at(-1) || null;
+const closeDialog = (el) => el.remove();
+// What Escape does in each dialog. The welcome isn't here: it has to be answered.
+const DIALOG_ESCAPE = {
+  'ai-modal': closeAiConsent, 'jd-modal': closeJdModal, 'signin-modal': (el) => el.classList.add('hidden'),
+  'login-modal': () => hideLoginPrompt(loginQueue[0].site), 'official-modal': closeDialog, 'groq-modal': closeDialog,
+  'save-modal': closeDialog, 'diag-modal': () => { diag.active = false; renderDiag(); },
+  'practice-modal': () => { if (practice.mock) finishMock(); else closePractice(); }
+};
+const dialogStops = (el) => [...el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, iframe')]
+  .filter(x => x.offsetParent !== null);
+
+// Opening a dialog moves the focus into it; closing it gives the focus back to what opened it.
+let dialogShown = null;
+let dialogOpener = null;
+new MutationObserver(() => {
+  const top = topDialog();
+  if (top === dialogShown) return;
+  const was = dialogShown;
+  if (!was) dialogOpener = document.activeElement;
+  dialogShown = top;
+  const at = document.activeElement;
+  if (top) { if (!top.contains(at)) (dialogStops(top)[0] || top).focus(); }
+  else if ((at === document.body || was.contains(at)) && dialogOpener && dialogOpener.isConnected) dialogOpener.focus();
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if ($('#ai-modal')) { closeAiConsent(); return; }     // the top dialog only
-    $('#signin-modal').classList.add('hidden');
-    closeJdModal();
-    if (loginQueue[0]) hideLoginPrompt(loginQueue[0].site);
+  const dialog = topDialog();
+  if (dialog && e.key === 'Escape' && DIALOG_ESCAPE[dialog.id]) DIALOG_ESCAPE[dialog.id](dialog);
+  if (dialog && e.key === 'Tab') {                 // stay inside the dialog
+    const stops = dialogStops(dialog);
+    const i = stops.indexOf(document.activeElement);
+    const next = i < 0 ? 0 : e.shiftKey ? (i === 0 ? stops.length - 1 : -1) : (i === stops.length - 1 ? 0 : -1);
+    if (stops.length && next >= 0) { e.preventDefault(); stops[next].focus(); }
   }
-  if (e.key !== '/' || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  // "/" focuses the search box
+  if (dialog || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
   e.preventDefault();
   const box = $('#results').classList.contains('hidden') ? $('#home-q') : $('#top-q');
   box.focus(); box.select();

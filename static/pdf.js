@@ -383,7 +383,7 @@ function pdfSource(p, g, o = {}) {
 
   g.official.forEach((pg, i) => {
     p.sub(pg.title, { before: i ? 16 : 4 });
-    p.link(pg.url, { after: 8 });
+    if (/^https?:/i.test(pg.url || '')) p.link(pg.url, { after: 8 });
     (pg.sections || []).forEach(sec => p.rich(sec.heading, sec.text));
   });
 
@@ -579,7 +579,9 @@ function pdfJd(p, d, o = {}) {
 // ---------- making a PDF ----------
 // only: null (everything), a source name, 'JD' (the job description) or 'BRIEF' (the company brief)
 async function downloadPdf(d, only = null) {
+  const key = aiCompanyKey();
   const JsPDF = await loadJsPdf();
+  if (aiCompanyKey() !== key) throw new Error('You opened another company while it was being prepared. Click the button again.');
   const c = aiEntry();
   const brief = c && c.ai && c.ai.brief;
   if (only === 'BRIEF' && !brief) throw new Error('Write the company brief first.');
