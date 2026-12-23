@@ -392,15 +392,15 @@ function pdfCurated(p, d, qs, process, o = {}) {
   });
 }
 
-function pdfSourceSummary(g) {
+function pdfSourceSummary(g, curated) {
   if (g.name === 'Official') return `${plural(g.official.length, 'official page')}, read from the company's own site`;
-  return [plural(g.experiences.length, 'experience'), plural(g.questions.length, 'question'), plural(g.answers || 0, 'answer'),
+  return [plural(g.experiences.length, 'experience'), ...(curated ? [] : [plural(g.questions.length, 'question'), plural(g.answers || 0, 'answer')]),
           g.reviews.length ? plural(g.reviews.length, 'review') : '', g.newest ? 'pulled ' + fmtDate(g.newest) : '']
     .filter(Boolean).join(' · ');
 }
 
 function pdfSource(p, g, o = {}) {
-  p.section(g.name === 'Official' ? 'Official information' : g.name, pdfSourceSummary(g), o);
+  p.section(g.name === 'Official' ? 'Official information' : g.name, pdfSourceSummary(g, o.curated), o);
 
   g.official.forEach((pg, i) => {
     p.sub(pg.title, { before: i ? 16 : 4 });
