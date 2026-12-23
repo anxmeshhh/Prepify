@@ -105,7 +105,7 @@ The JD analysis is also the first section of the PDF.
 
 With a Groq API key in `.env` (`GROQ_API_KEY=...`, then restart), signed-in users can turn on **AI assist**. The work is done by `openai/gpt-oss-120b` (set `PREPIFY_AI_MODEL` to change it). It stays off until the user reads what it sends and turns it on, and it can be turned off any time in the side panel.
 
-- **Tidy pulled questions** (on the faster `openai/gpt-oss-20b`, `PREPIFY_AI_FAST_MODEL`, about 100 questions in under 10 seconds): fixes messy scraped text, hides things that aren't questions, merges the same question asked in different words across sources, and tags each question by subject, round and difficulty. This runs automatically for new questions while AI assist is on, and **Show as pulled** brings back the original text.
+- **Tidy pulled questions** (on the faster `openai/gpt-oss-20b`, `PREPIFY_AI_FAST_MODEL`, about 100 questions in under 10 seconds): fixes messy scraped text, hides things that aren't questions, merges the same question asked in different words across sources, and tags each question by subject, round and difficulty. This runs automatically for new questions while AI assist is on, and **Original results** always keeps the text as it was pulled.
 - **Read any job description:** a deeper reading of pasted or uploaded JDs. It fills the same tabs as the standard reading and adds a *Worth checking* list (bond, shifts, missing salary and so on). Anything the AI leaves empty, and the round predictions when the JD states no process, come from the standard reading. If the AI is unavailable, the standard reading is used. Scanned PDFs and photos still need pasting, because there is no vision model on this provider.
 - **Understand any search:** when the standard parser can't find the company or has to guess, the AI reads the search (typos, descriptions, unusual wording).
 - **Prep content (on a click, cost shown):** a company brief with a source on every point, model answers for questions that came without one, and a deeper resume match.
@@ -131,13 +131,17 @@ The questions, JD and searches are sent to Groq's API and the results come strai
 - **Clean presentation:** site text is tidied before display and in the PDF. Leftover page clutter ("Helpful", "Read more", "Answer question") is removed, run-together steps become numbered lists, bullets become lists, very long text is split into paragraphs, and repeated paragraphs are dropped.
 - **Practice links:** coding and SQL questions link to the matching LeetCode problem for common classics, otherwise to a LeetCode or GeeksforGeeks search.
 
-- **Company page:** what was pulled from every source, as one result.
+- **Company pages:** one row under the company name opens each page. Every page has its own address, so back, forward and refresh work.
+  - **Refined results** opens once something is pulled: the interview process, then every question and experience in one clean format, in a box per provider ("Glassdoor · 13 results").
+  - **Original results** is what each provider gave, before any tidying or merging. Pull, retry and open a single source here. With nothing pulled yet, this page opens first, and the first results take you to Refined results unless you chose a page yourself.
+  - **Company brief**, **Practise** and **Ask** are the AI tools.
+- **Refined results:**
   - *Interview process:* the rounds candidates reported, in order, with how many experiences mention each one. It says so when there are few reports or when they disagree, and never fills in a round nobody reported.
-  - *Questions:* each question once, with every site that has it (linked to the original page) and every answer. What fits your search comes first, then what was reported most, then the most recent, then questions with an answer. Each card says why it is there. Filter by subject, by round or by typing; the number on a filter is the number of questions it lists.
-  - *Experiences*, then *Sources* with one box per source: open it to see that source alone, or pull it.
-  - The row under the header jumps to each part, and `/` moves to the search bar from anywhere.
-- **Source page:** tabs for *Experiences*, *Questions & answers*, *Discussions*, *Reviews* and *Source pages*, with filters by outcome or subject, a switcher between sources and **Back to results**. Browser back and forward work too.
-- **Download PDF:** everything from the company page (the process and questions in the same order as on screen, then each source's experiences and reviews), one source from its page, or the company brief on its own (**Download brief PDF**). Every PDF has the same design: a cover with the key numbers and clickable contents, each part on its own page, and page numbers. It is built in your browser.
+  - *Questions:* each question once, listed under the site where it ranks best and marked "Also on" for the others (each linked to the original page), with every answer. What fits your search comes first, then what was reported most, then the most recent, then questions with an answer. Each card says why it is there. Pick a provider to see everything it has, or filter by subject, by round or by typing; the number on a filter is the number of results it lists.
+  - *Experiences* work the same way. **Best first** drops the provider boxes and ranks everything together.
+  - One line says how many questions were tidied, merged as repeats or left out. `/` moves to the search bar from anywhere.
+- **Source page:** tabs for *Experiences*, *Questions & answers*, *Discussions*, *Reviews* and *Source pages*, with filters by outcome or subject, a switcher between sources and **All providers** to go back.
+- **Download PDF:** everything refined (the process and questions in the same order as on Refined results, then each source's experiences and reviews), one source from its page, or the company brief on its own (**Download brief PDF**). Every PDF has the same design: a cover with the key numbers and clickable contents, each part on its own page, and page numbers. It is built in your browser.
 - **No duplicates:** pulling again, retrying, or the same page reached by two links never adds an item twice. Questions, answers, reviews and experiences are matched ignoring numbering, case, spacing and punctuation, and a repeat only adds what is new, such as another answer or a longer text. A source already being pulled isn't started a second time.
 
 ## Sharing Prepify (Windows app)
@@ -186,7 +190,7 @@ Share the folder or the zip. Your `.env` is not included, so your Groq key stays
 | `tests/` | `python -m pytest tests` |
 | `templates/search.html`, `static/search.*`, `static/jd.js`, `static/ai.js` | Search home page, results pages, JD page, AI assist |
 | `static/store.js` | Saved prep: keeps it in the browser (IndexedDB), separately for each account, and in step between tabs |
-| `static/curate.js` | The company page's results: merges the same question across sources, ranks questions, and sums up the reported rounds |
+| `static/curate.js` | Refined results: merges the same question across sources, ranks questions, groups them by provider, and sums up the reported rounds |
 | `static/prep.js`, `static/practice.js`, `static/pdf.js` | Brief, model answers and resume match; practice, mock interviews and questions about results; PDF export |
 | `extension/` | Prepify Capture Chrome extension (Manifest V3) |
 | `build_exe.py`, `packaging/` | Builds the shareable Windows app into `desktop_app/` (and `dist/Prepify-windows.zip`), with its user guide and settings file |
