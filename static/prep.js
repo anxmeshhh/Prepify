@@ -156,9 +156,9 @@ function aiAnswerFor(q) {
   return c ? own(c.ai.answers, qKey(q)) : null;
 }
 
-function aiAnswerHtml(a, site) {
+function aiAnswerHtml(a) {
   return `<div class="answer ai-answer">
-    <div class="a-label">AI-written model answer · not from ${esc(site || 'the source')}</div>
+    <div class="a-label">AI-written model answer · not from a source</div>
     ${richText(a.answer)}
     ${a.code ? `<pre class="code">${esc(a.code)}</pre>` : ''}
     ${(a.key_points || []).length || (a.follow_ups || []).length ? `<details class="ai-more"><summary>What the interviewer listens for</summary>
@@ -169,9 +169,9 @@ function aiAnswerHtml(a, site) {
 }
 
 // Under a question card with no answer: the AI answer if there is one, or the button to write it.
-function aiAnswerBlock(q, site) {
+function aiAnswerBlock(q) {
   const a = aiAnswerFor(q);
-  if (a) return aiAnswerHtml(a, site);
+  if (a) return aiAnswerHtml(a);
   return aiActionButton(`data-ai-answer="${esc(qKey(q))}" data-q="${esc(q.text)}"`, 'Write a model answer',
                         AI_COST.answerBase + AI_COST.answer, 'btn small');
 }

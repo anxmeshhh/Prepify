@@ -108,6 +108,35 @@ const tests = {
     assert.equal(new Date(xpTime({ date: '3 months ago', created_at: '2026-06-01T00:00:00Z' })).getUTCMonth(), 2);
     same(summary(data([])), { rounds: [], based: 0, total: 0, disagree: false });
   },
+  'each question is listed under the site where it ranks best, and nothing is lost'() {
+    const list = curate(data([q('On both sites', 'A'), q('On both sites', 'B', ['x']), q('Only A one', 'A', ['x']), q('Only A two', 'A'), q('Only B', 'B')], [xp('A', ['Only A one'], { date: '2026-05-01' }), xp('A', ['Only A one'])]));
+    same(list.map(x => [x.text, x.home]), [['Only A one', 'A'], ['On both sites', 'B'], ['Only A two', 'A'], ['Only B', 'B']]);
+    const groups = fn('byProvider')(list);
+    same(groups.map(g => [g.name, g.items.map(x => x.text)]), [['A', ['Only A one', 'Only A two']], ['B', ['On both sites', 'Only B']]]);
+    same(curate(data([q('Tie here', 'A'), q('Tie here', 'B', ['x'])]))[0].home, 'B');        // a tie goes to the site with the answer
+    same(fn('byProvider')([xp('A', []), xp('B', []), xp('B', [])]).map(g => [g.name, g.items.length]), [['B', 2], ['A', 1]]);
+  },
+  'original questions = left out + merged + refined, and originals stay as pulled'() {
+    const got = JSON.parse(vm.runInContext(`(() => {
+      store.companies = { acme: { name: 'Acme', reviews: [], experiences: [{ source: 'A', url: 'https://a/9', questions: [{ text: 'what is sql??', answers: [] }] }],
+        questions: ['Reverse a list', 'Turn a list around', 'Like and share', 'What is SQL?'].map((text, i) => ({ text, source: i % 2 ? 'B' : 'A', answers: [], url: 'https://a/' + i })), ai: { tags: {} } } };
+      const tag = (t, more) => { store.companies.acme.ai.tags[norm(t)] = { t, k: true, g: norm(t), s: '', r: '', d: '', ...more }; };
+      tag('Reverse a list', { t: 'Reverse a linked list' }); tag('Turn a list around', { g: norm('Reverse a list') }); tag('Like and share', { k: false });
+      auth.user = {}; aiPref = () => 'on';
+      lastParsed = { query: 'acme', parsed: { company: 'Acme' } };
+      const d = buildData(), v = companyView(d);
+      return JSON.stringify([madeFrom(v.groups.flatMap(g => g.questions), d.tags, v.qs.length), d.original.questions.map(q => q.text), v.qs.map(q => q.text).sort()]);
+    })()`, web));
+    same(got[0], { given: 5, tidied: 2, left: 1, merged: 2 });
+    same(got[1], ['Reverse a list', 'Turn a list around', 'Like and share', 'What is SQL?']);
+    same(got[2], ['Reverse a linked list', 'What is SQL?']);
+  },
+  'a company page has its own address, and old source links still open'() {
+    const js = (s) => vm.runInContext(s, web);
+    assert.equal(js("urlFor('acme', 'brief')"), '/?q=acme&page=brief');
+    assert.equal(js("urlFor('acme', 'Glassdoor', 'pages')"), '/?q=acme&src=Glassdoor&tab=pages');
+    same(['src=Glassdoor', 'page=ask', ''].map(s => js(`srcIn(new URLSearchParams('${s}'))`)), ['Glassdoor', 'ask', null]);
+  },
   'subjects'() {
     const want = { 'Explain ACID properties': 'SQL & DBMS', 'How do you sort out conflicts in a team?': 'HR & Behavioral', 'What is regression testing?': 'General',
       'Are you ready to relocate?': 'HR & Behavioral', 'What is a stack?': 'Coding & DSA', 'Design a URL shortener': 'System Design',
@@ -140,4 +169,4 @@ for (const [name, run] of Object.entries(tests)) {
 @pytest.mark.skipif(not shutil.which('node'), reason='needs Node to run the browser code')
 def test_curate():
     r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=ROOT, timeout=60)
-    assert r.returncode == 0 and r.stdout.count('ok   ') == 17, r.stdout + r.stderr
+    assert r.returncode == 0 and r.stdout.count('ok   ') == 20, r.stdout + r.stderr

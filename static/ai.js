@@ -8,7 +8,7 @@
 
 const AI_PREF_KEY = 'prepify.ai.v1';          // this browser's choice: 'on' | 'off' (a per-viewer convenience)
 const AI_BATCH = 40;                          // the server's per-call limit (fits Groq's tokens-per-minute)
-const ai = { busy: false, state: {}, showOriginal: false, timer: null };
+const ai = { busy: false, state: {}, timer: null };
 
 function aiPref() {
   try { return localStorage.getItem(AI_PREF_KEY); } catch (e) { return ai.memPref || null; }
@@ -140,7 +140,7 @@ function wireAiPanel() {
 // entry.ai.tags: norm(original text) -> { t: clean text, s: subject, r: round, d: difficulty, g: group key, k: keep }
 
 function aiApply(entry, list, mergeSameSource = true) {
-  if (!aiOn() || ai.showOriginal || !entry || !entry.ai || !list) return list || [];
+  if (!aiOn() || !entry || !entry.ai || !list) return list || [];
   const tags = entry.ai.tags;
   const out = [];
   const seen = new Map();
@@ -175,15 +175,7 @@ const aiTodo = (c) => aiAllTexts(c).filter(x => !(c.ai && own(c.ai.tags, x.k)));
 function aiSummary(c) {
   const tags = (c && c.ai && c.ai.tags) || {};
   const all = aiAllTexts(c || {});
-  let tidied = 0, merged = 0, hidden = 0;
-  all.forEach(({ k }) => {
-    const a = own(tags, k);
-    if (!a) return;
-    tidied += 1;
-    if (a.k === false) hidden += 1;
-    else if (a.g !== k) merged += 1;
-  });
-  return { total: all.length, tidied, merged, hidden };
+  return { total: all.length, tidied: all.filter(({ k }) => own(tags, k)).length };
 }
 
 // ---------- running the tidy-up (automatic while AI assist is on) ----------
@@ -262,7 +254,7 @@ async function aiTidy(key, manual = false) {
   rerender();
 }
 
-// ---------- the strip on the results dashboard ----------
+// ---------- the strip on Refined results ----------
 function aiStripHtml(d) {
   const key = aiCompanyKey();
   const c = key && own(store.companies, key);
@@ -298,13 +290,7 @@ function aiStripHtml(d) {
       <div class="actions"><button class="btn small" data-ai-retry>Retry</button></div>
     </div>`;
   }
-  const parts = [plural(sum.tidied, 'question') + ' tidied'];
-  if (sum.merged) parts.push(plural(sum.merged, 'duplicate') + ' merged');
-  if (sum.hidden) parts.push(sum.hidden + (sum.hidden === 1 ? ' non-question' : ' non-questions') + ' hidden');
-  return `<div class="ai-strip done" id="ai-strip">${mark}
-    <div class="ai-strip-text"><b>${ai.showOriginal ? 'Showing the questions as pulled' : 'Questions tidied with AI'}</b><span>${parts.join(' · ')}</span></div>
-    <div class="actions"><button class="btn small" data-ai-original>${ai.showOriginal ? 'Show tidied' : 'Show as pulled'}</button></div>
-  </div>`;
+  return '';                                 // done: the line under "Refined results" says what was tidied
 }
 
 function wireAiStrip() {
@@ -312,7 +298,6 @@ function wireAiStrip() {
   b('[data-ai-offer]', () => openAiConsent());
   b('[data-ai-later]', () => { setAiPref('off'); rerender(); });
   b('[data-ai-retry]', () => { const k = aiCompanyKey(); if (k) { delete ai.state[k]; aiTidy(k, true); } });
-  b('[data-ai-original]', () => { ai.showOriginal = !ai.showOriginal; rerender(); });
 }
 
 function aiRefreshStrip() {

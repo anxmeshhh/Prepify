@@ -141,8 +141,30 @@ function curateQuestions(d) {
       q.at && `Last reported ${new Date(q.at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`
     ].filter(Boolean);
   });
-  return list.sort((a, b) => b.fit.length - a.fit.length || b.reports - a.reports || b.at - a.at ||
-                             (b.answers.length > 0) - (a.answers.length > 0));
+  list.sort((a, b) => b.fit.length - a.fit.length || b.reports - a.reports || b.at - a.at ||
+                      (b.answers.length > 0) - (a.answers.length > 0));
+  // home: the site it is listed under, where it ranks best (on a tie, the one that gave the answer)
+  const listed = new Map();
+  list.forEach(q => {
+    const at = [...q.sources].map(s => [s, listed.get(s) || 0]);
+    at.forEach(([s, n]) => listed.set(s, n + 1));
+    q.home = at.reduce((a, b) => (b[1] < a[1] || (b[1] === a[1] && b[0] === q.answerFrom[0]) ? b : a))[0];
+  });
+  return list;
+}
+
+// Ranked questions or experiences by provider, the one with most first: [{ name, items }].
+function byProvider(items) {
+  const by = new Map();
+  items.forEach(x => { const name = x.home || x.source; if (!by.has(name)) by.set(name, []); by.get(name).push(x); });
+  return [...by].map(([name, list]) => ({ name, items: list })).sort((a, b) => b.items.length - a.items.length);
+}
+
+// How the refined questions came from the ones the sources gave: given = left + merged + refined.
+function madeFrom(given, tags, refined) {
+  const marks = given.map(q => own(tags, norm(q.text)));
+  const left = marks.filter(t => t && t.k === false).length;
+  return { given: given.length, tidied: marks.filter(t => t && t.k !== false).length, left, merged: given.length - left - refined };
 }
 
 // Experiences: the searched role first, then the newest.

@@ -253,18 +253,19 @@ function renderJdPage(d) {
   const tab = JD_TABS.some(([k]) => k === wanted) ? wanted : 'overview';
   const companyMismatch = d.parsed.company && jd.company && d.parsed.company.toLowerCase() !== jd.company.toLowerCase();
 
-  $('#report').innerHTML = `
+  const v = signedIn() && d.parsed.company ? companyView(d) : null;
+  $('#report').innerHTML = (v ? companyHeadHtml(d, v) + pagesHtml(d, v, '') : '') + `
     <nav class="crumbs" aria-label="Breadcrumb">
       <a class="btn small" href="${urlFor(d.query)}" data-nav>← Back to results</a>
       <span class="crumb-path"><a href="${urlFor(d.query)}" data-nav>${esc(companyName(d) || name)}</a><span aria-hidden="true">›</span><b aria-current="page">Job description</b></span>
     </nav>
 
     <header class="section dash-head">
-        <h1>${esc(jd.role || a.title || 'Job description')} <span class="dim">· ${esc(name)}</span></h1>
+        <h2>${esc(jd.role || a.title || 'Job description')} <span class="dim">· ${esc(name)}</span></h2>
         <p class="sub">${[a.seniority, a.experience && a.experience.label, a.facts.work_mode, (a.facts.locations || []).join(', ')]
           .filter(Boolean).map(esc).join(' · ') || 'Analysed job description'} · added ${fmtDate(jd.created_at)}${a.ai ? ' · read with AI' : ''}</p>
       <div class="actions">
-        <button class="btn primary" data-pdf="JD">Download PDF</button>
+        <button class="btn primary" data-pdf="JD">Download JD PDF</button>
         <button class="btn" data-jd-replace>Replace JD</button>
       </div>
     </header>
@@ -287,7 +288,7 @@ function renderJdPage(d) {
     $('#tab-body').innerHTML = jdTabBody(k, d, { cover, qs, matched });
     wireJdTab(k, d);
   };
-  $$('.tabs .tab').forEach(t => t.onclick = () => showTab(t.dataset.tab));
+  $$('[role="tablist"] .tab').forEach(t => t.onclick = () => showTab(t.dataset.tab));
   $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: lessMotion() ? 'auto' : 'smooth' });
   $('[data-jd-replace]').onclick = () => openJdModal('input');
   const js = $('[data-jd-search]');

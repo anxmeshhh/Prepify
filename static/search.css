@@ -21,7 +21,7 @@
   --mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', ui-monospace, Consolas, monospace;
   --blocks: Consolas, 'Cascadia Mono', Menlo, 'DejaVu Sans Mono', monospace;   /* have every block and line character */
 
-  --page: 1360px;
+  --page: 1720px;
   --gutter: clamp(16px, 3vw, 40px);
   --box-pad: 20px;
   --gap: 28px;                /* between boxes: room for the title in the border */
@@ -100,13 +100,26 @@ summary { cursor: pointer; }
 
 /* filters: buttons that stay pressed */
 .qa-tools { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-#q-chips { display: flex; flex-direction: column; gap: 10px; }
+#refined .qa-tools { flex-flow: row wrap; align-items: center; gap: 12px 24px; margin-bottom: 12px; }
+#refined .qa-filter { flex: 1 1 240px; width: auto; }
+#refined > .sub { max-width: none; margin-bottom: 12px; }
+#q-switch { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+#q-switch .filter-name { flex-basis: auto; }
+#q-switch:empty { display: none; }
+#q-chips { display: flex; flex-direction: column; gap: 10px; flex-basis: 100%; min-width: 0; }
+.more-filters { min-width: 0; }
+.more-filters > summary::before { content: '+'; margin-right: 1ch; color: var(--accent); font-weight: 700; }
+.more-filters[open] > summary::before { content: '-'; }
+.more-filters > .filter { margin-top: 10px; }
+.filter { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.filter-name { flex: 0 0 9ch; font-size: 13px; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-btn { color: var(--muted); font-variant-numeric: tabular-nums; }
 .chip-btn span { color: var(--faint); }
 .chip-btn.active, .chip-btn.active span { color: var(--accent); }
 .chip-btn.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
-.count { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+.count { font-size: 13px; color: var(--muted); }
+#questions .count { margin-bottom: 12px; }
 /* labels that only inform look like tags */
 .tag, .chips.static .chip-btn, .skill-topics span {
   display: inline-block; min-height: 0; padding: 1px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--element);
@@ -223,10 +236,12 @@ li::marker { color: var(--accent); font-weight: 700; }
 .u-edit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 6px; }
 .u-edit input { width: 240px; }
 
-/* the row of tabs (a source's page, the JD) or jumps (the company page) that stays under the search bar */
-.tabs { position: sticky; top: var(--bar-h); z-index: 10; display: flex; overflow-x: auto; margin-bottom: var(--gap); background: var(--bg); border-bottom: 1px solid var(--border-strong); scrollbar-width: thin; }
+/* a row of tabs: the company's pages (stays under the search bar), a source's or the JD's parts */
+.pages { position: sticky; top: var(--bar-h); z-index: 10; }
+.tabs { display: flex; overflow-x: auto; margin-bottom: var(--gap); background: var(--bg); border-bottom: 1px solid var(--border-strong); scrollbar-width: thin; }
 .tab { display: inline-flex; align-items: center; gap: 8px; padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 .tab span { color: var(--accent); font-variant-numeric: tabular-nums; }
+a.tab:hover { text-decoration: none; }
 .tab:hover { color: var(--text); border-bottom-color: var(--border-active); }
 .tab.active { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
 .tab:focus-visible { outline-offset: -3px; }
@@ -246,11 +261,13 @@ li::marker { color: var(--accent); font-weight: 700; }
 .dash-note.act { color: var(--warn); }
 .dash-note.busy { color: var(--text); }
 .dash-note .tbar { margin: 0 6px; }
-.dash-head > .art { margin-bottom: 12px; }
+.company-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 24px; margin-bottom: 4px; padding-bottom: 12px; }
+.company-head > h2:first-child { grid-column: 1 / -1; justify-self: start; margin-bottom: 0; }
+.company-head .actions { margin-top: 0; }
 /* rounds, in order, with how many experiences mention each */
-.rounds { padding-left: 28px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.rounds { display: flex; flex-wrap: wrap; gap: 6px 52px; padding-left: 28px; font-size: 14px; }
 .rounds li > * { vertical-align: middle; }
-.rounds b { display: inline-block; width: 22ch; max-width: 100%; }
+.rounds b { margin-right: 12px; }
 .rounds .tbar { margin-right: 14px; }
 .rounds li > span:last-child { color: var(--muted); font-size: 13px; }
 
@@ -280,10 +297,21 @@ li::marker { color: var(--accent); font-weight: 700; }
 .src-chip .plus { color: var(--accent); }
 
 /* ---------- questions ---------- */
+#q-more { margin: 0 0 var(--gap); }
+.provider .mark { vertical-align: 2px; }
+/* a card uses the width it has: the question and its answers, and beside them where it comes from and what to do */
+.qa-list { container-type: inline-size; }
+@container (min-width: 900px) {
+  .qa-card { display: grid; grid-template-columns: minmax(0, 1fr) 330px; column-gap: 32px; grid-template-rows: auto 1fr; }
+  .qa-q, .qa-body { grid-column: 1; }
+  .qa-card .qa-side { grid-area: 1 / 2 / 3 / 3; margin: 0; }
+  .qa-side .actions .btn { width: 100%; }
+}
+.also { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--good); }
 .qa-q { display: flex; gap: 8px; }
 .qa-q h3 { font-size: 15px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; max-width: 85ch; }
 .qnum { color: var(--accent); font-weight: 700; flex-shrink: 0; min-width: 32px; font-variant-numeric: tabular-nums; }
-.qa-body { margin-left: 40px; }
+.qa-body, .qa-side { margin-left: 40px; }
 .why { font-size: 13px; color: var(--good); margin-top: 2px; }
 .qa-tags, .xp-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .answer { margin-top: 12px; padding-left: 14px; border-left: 2px solid var(--accent); font-size: 14px; }
@@ -291,7 +319,7 @@ li::marker { color: var(--accent); font-weight: 700; }
 .ai-answer .a-label, .ai-more .xp-label { color: var(--link); }
 .more-btn { margin-top: 12px; }
 .none { margin-top: 10px; font-size: 13px; color: var(--faint); }
-.qa-body .actions { margin-top: 12px; }
+.qa-side .actions { margin-top: 12px; }
 .practice { margin-top: 10px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
 pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); border-radius: 4px; font: inherit; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-more { margin-top: 10px; font-size: 13px; }
@@ -481,7 +509,7 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 .modal { animation: rise .18s ease both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 /* the sticky row must not be lifted: a transform would unstick it */
-.results.entering #report > .tabs { animation: none; }
+.results.entering #report > .tabs, .results.entering #report > #source-page { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   .wordmark .ch:hover { transform: none; }
@@ -499,9 +527,18 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
   .topbar .searchbar { order: 3; flex-basis: 100%; }
   .auth .user { max-width: 130px; }
   .modal-box { --box-pad: 18px; }
-  .qa-body { margin-left: 0; }
+  /* all five pages stay in sight: two short lines instead of a row that scrolls */
+  .pages { position: static; flex-wrap: wrap; }
+  .pages .tab { padding: 10px; font-size: 13px; }
+  #q-switch { width: 100%; }
+  .filter { flex-direction: column; align-items: stretch; gap: 6px; }
+  .filter-name { flex: none; }
+  .rounds { gap: 10px 32px; }
+  .rounds .tbar { display: none; }
+  .rounds li > span:last-child { white-space: nowrap; }
+  .company-head { gap: 0 12px; }
+  .qa-body, .qa-side { margin-left: 0; }
   .qa-q { gap: 4px; }
-  .rounds b { width: 100%; }
   .xp-body, .plan-body { padding-left: 0; }
   .xp-discussion li { flex-direction: column; gap: 0; }
   .field.two, .facts, .star { grid-template-columns: 1fr; }
