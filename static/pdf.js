@@ -10,13 +10,17 @@
    set fonts, colours or positions themselves. Uses helpers from search.js, jd.js and prep.js at call time. */
 
 const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+// the browser refuses the file if it isn't exactly this one (same hash on cdnjs, jsDelivr and in the npm package)
+const JSPDF_HASH = 'sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==';
 function loadJsPdf() {
   if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = JSPDF_URL;
+    s.integrity = JSPDF_HASH;
+    s.crossOrigin = 'anonymous';          // needed for the hash check on another site's file
     s.onload = () => resolve(window.jspdf.jsPDF);
-    s.onerror = () => reject(new Error('Could not load the PDF library (are you offline?)'));
+    s.onerror = () => reject(new Error('The PDF library could not be loaded, or was not the expected file. Check your internet connection and try again.'));
     document.head.appendChild(s);
   });
 }
