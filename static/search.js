@@ -14,12 +14,10 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? esc(u) : '#';
 function fmtDate(iso) {
   if (!iso) return '';
   const d = new Date(iso);
-  return isNaN(d) ? String(iso) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return isNaN(d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const norm = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
 async function getJson(url, opts = {}) {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', ...opts });
   const body = await res.json().catch(() => ({}));
@@ -199,7 +197,9 @@ function practiceLinks(q) {
     .replace(/[?.]$/, '').split(/\s+/).slice(0, 8).join(' ');
   const lc = hit ? `https://leetcode.com/problems/${hit[1]}/` : `https://leetcode.com/problemset/?search=${encodeURIComponent(terms)}`;
   const gfg = `https://www.geeksforgeeks.org/search/?gq=${encodeURIComponent(terms)}`;
-  return `<div class="practice">Practice: <a href="${lc}" target="_blank" rel="noopener noreferrer">${hit ? 'LeetCode problem' : 'Search LeetCode'} ↗</a>
+  // LeetCode has problems, not theory: "Explain ACID properties" only gets the GeeksforGeeks search
+  const theory = !hit && subjectOf(q) === 'SQL & DBMS' && !/\b(write|query|find|fetch|select|print)\b/i.test(q.text);
+  return `<div class="practice">Practice: ${theory ? '' : `<a href="${lc}" target="_blank" rel="noopener noreferrer">${hit ? 'LeetCode problem' : 'Search LeetCode'} ↗</a>`}
     <a href="${gfg}" target="_blank" rel="noopener noreferrer">Search GeeksforGeeks ↗</a></div>`;
 }
 
@@ -208,10 +208,6 @@ function practiceLinks(q) {
 // that are already here, often with small differences: "Q1." numbering, case, spacing, punctuation, a
 // trailing "Read more". These keys ignore all of that, so each question, answer, review and experience is
 // kept once per site (questions are merged across sites later, when shown).
-const dupKey = (t) => String(t || '').toLowerCase()
-  .replace(/^\s*(?:q(?:uestion)?\s*\d+\s*[:.)\-]|\d{1,2}\s*[.)])\s*/, '')
-  .replace(/\b(read more|show more|see more)\b/g, ' ')
-  .replace(/[^a-z0-9]+/g, ' ').trim();
 const reviewKey = (r) => [r.title, r.pros, r.cons, r.body].map(dupKey).join('|');
 function experienceKey(x) {
   const qs = (x.questions || []).map(q => dupKey(q.text)).join('|');
@@ -271,7 +267,7 @@ function addCapture(payload, fallbackCompany) {
   const name = (payload.company_name || fallbackCompany || '').trim();
   if (!name) return 0;
   const key = name.toLowerCase();
-  const c = store.companies[key] || (store.companies[key] = { name, questions: [], reviews: [], ai: { tags: {} } });
+  const c = own(store.companies, key) || (store.companies[key] = { name, questions: [], reviews: [], ai: { tags: {} } });
   c.experiences = c.experiences || [];
   c.official = c.official || [];
   const src = payload.source || 'Unknown';
@@ -283,10 +279,16 @@ function addCapture(payload, fallbackCompany) {
     const answers = [].concat(it.answers || []).filter(a => typeof a === 'string' && a.trim()).map(a => a.trim());
     const k = dupKey(text);
     if (!k) return;
+    const url = [it.url, payload.url].find(u => /^https?:\/\//i.test(u || '')) || null;     // its own page, when the reader says which
     const existing = c.questions.find(q => q.source === src && dupKey(q.text) === k);
-    if (existing) { addAnswers(existing, answers); return; }
+    if (existing) {
+      addAnswers(existing, answers);
+      existing.date = existing.date || it.date || null;
+      existing.round_type = existing.round_type || it.round_type || null;
+      return;
+    }
     c.questions.push({
-      text, answers, source: src, url: payload.url,
+      text, answers, source: src, url, date: it.date || null,
       round_type: it.round_type || null, category: it.category || 'Other',
       difficulty: it.difficulty || null, role_title: it.role || 'General', created_at: now
     });
@@ -339,7 +341,7 @@ async function loadAuth() {
 function renderAuth() {
   $$('[data-auth]').forEach(el => {
     el.innerHTML = auth.user
-      ? `<span class="user" title="${esc(auth.user.email)}">${esc(auth.user.name)}</span><button class="linkbtn danger" data-signout title="Signing out erases your saved prep from this browser">Sign out</button>`
+      ? `<span class="user" title="${esc(auth.user.email)}">${esc(auth.user.name)}</span><button class="btn small danger" data-signout title="Signing out erases your saved prep from this browser">Sign out</button>`
       : `<span class="guest-tag">Guest</span><button class="btn small" data-signin>Sign in</button>`;
   });
   $$('[data-signin]').forEach(b => b.onclick = openSignin);
@@ -347,7 +349,7 @@ function renderAuth() {
   $('#mode-line').innerHTML = auth.user
     ? `<span>Signed in as <b>${esc(auth.user.name)}</b>. Your prep is saved in this browser, on this computer, until you delete it or sign out.</span>`
     : `<span>Guest mode shows links only. Sign in with Google to pull questions, answers and experiences into Prepify, or to get back to prep you saved here.</span>
-       <button class="linkbtn accent" data-signin>Sign in with Google</button>`;
+       <button class="btn small" data-signin>Sign in with Google</button>`;
   $$('#mode-line [data-signin]').forEach(b => b.onclick = openSignin);
 }
 
@@ -465,7 +467,7 @@ function onSaveProblem(e) {
         <li>Keep this tab open. Prepify tries again each time something changes.</li>
         <li>To keep a copy now, open the company and click <b>Download PDF</b>.</li>
       </ol>
-      <div class="login-actions"><button class="btn primary" type="button" data-close>OK</button></div>
+      <div class="actions"><button class="btn primary" type="button" data-close>OK</button></div>
     </div>`, { closable: true });
   el.setAttribute('aria-labelledby', 'save-title');
   el.querySelector('[data-close]').onclick = () => el.remove();
@@ -605,9 +607,9 @@ function askOfficialLink(company, why = null, tried = null) {
         and Prepify reads the eligibility, selection process and test pattern from it.</p>
       ${tried ? `<p class="modal-note">Tried: <a href="${safeUrl(tried)}" target="_blank" rel="noopener noreferrer">${esc(tried)} ↗</a></p>` : ''}
       <input class="qa-filter" id="official-url" type="url" required placeholder="https://www.company.com/careers" aria-label="Careers page link" />
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" type="submit">Read official page</button>
-        <button class="linkbtn" type="button" data-close>Not now</button>
+        <button class="btn small" type="button" data-close>Not now</button>
       </div>
     </form>`;
   const close = () => el.remove();
@@ -713,23 +715,18 @@ function renderLoginPrompt() {
   const blocked = item.reason === 'blocked';
   el.innerHTML = `
     <div class="modal-box login-box">
-      <div class="login-head">
-        <span class="mark big" style="--c:${s.color}">${esc(s.mark)}</span>
-        <div>
-          <h2>${blocked ? `${esc(item.site)} wants to check you're human` : `Sign in to ${esc(item.site)}`}</h2>
-          <p class="modal-sub">Needed to pull ${esc(item.site)} results for ${esc(item.company)}.</p>
-        </div>
-      </div>
+      <h2>${blocked ? `${esc(item.site)} wants to check you're human` : `Sign in to ${esc(item.site)}`}</h2>
+      <p class="modal-sub">Needed to pull ${esc(item.site)} results for ${esc(item.company)}.</p>
       <ol class="login-steps">
         <li>Click <b>${blocked ? 'Open verification' : `Open ${esc(item.site)} sign-in`}</b>. It opens in the tab just to the left of Prepify.</li>
         <li>${blocked ? 'Complete the check there.' : `Sign in there. Your password goes only to ${esc(item.site)}, never to Prepify.`}</li>
         <li>Prepify notices when you're done, brings you back and retries ${esc(item.site)} automatically.</li>
       </ol>
       ${item.note ? `<p class="notice">${esc(item.note)}</p>` : ''}
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" data-login-open>${blocked ? 'Open verification' : `Open ${esc(item.site)} sign-in`}</button>
         <button class="btn" data-login-retry>I'm signed in, retry</button>
-        <button class="linkbtn" data-login-skip>Skip ${esc(item.site)} for now</button>
+        <button class="btn small" data-login-skip>Skip ${esc(item.site)} for now</button>
       </div>
       ${loginQueue.length > 1 ? `<p class="modal-note">Also waiting: ${loginQueue.slice(1).map(x => esc(x.site)).join(', ')}</p>` : ''}
     </div>`;
@@ -833,10 +830,10 @@ function renderDiag() {
           </div>`;
         }).join('')}
       </div>
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" data-diag-copy>Copy report</button>
         <button class="btn" data-diag-rerun>Run again</button>
-        <button class="linkbtn" data-diag-close>Close</button>
+        <button class="btn small" data-diag-close>Close</button>
       </div>
     </div>`;
   el.querySelector('[data-diag-copy]').onclick = async (e) => {
@@ -898,7 +895,7 @@ function renderSaved() {
         <span class="st-text"><b>${esc(title)}</b><span class="st-sub">${esc(sub)}</span></span>
         <span class="st-action">Continue</span>
       </${tag}>
-      <button class="linkbtn danger" type="button" ${del}>Delete<span class="visually-hidden"> ${esc(what)}</span></button>
+      <button class="btn small danger" type="button" ${del}>Delete<span class="visually-hidden"> ${esc(what)}</span></button>
     </li>`;
   const shown = savedAll ? rows : rows.slice(0, SAVED_SHOWN);
   el.innerHTML = `<h2>Your companies</h2>
@@ -1024,9 +1021,26 @@ function setupWordmark(el, { clickToPlay = false } = {}) {
   return play;
 }
 
+// The big text-art wordmark: the same decoding, column by column, when it appears, is pointed at or clicked.
+function setupAsciiMark(el) {
+  const rows = el.textContent.split('\n');
+  const wide = Math.max(...rows.map(r => r.length));
+  let start = 0;
+  const tick = (now) => {
+    const col = (now - start) / 620 * wide;
+    el.textContent = rows.map(r => [...r].map((c, i) => (i < col || c === ' ' ? c : '█▓▒░'[Math.floor(Math.random() * 4)])).join('')).join('\n');
+    if (col < wide) requestAnimationFrame(tick); else start = 0;
+  };
+  const play = () => { if (!start && !lessMotion()) { start = performance.now(); requestAnimationFrame(tick); } };
+  el.addEventListener('mouseenter', play);
+  el.addEventListener('click', play);
+  if (!$('#home').classList.contains('hidden')) setTimeout(play, 380);
+}
+
 (function setupMotion() {
   const playHome = setupWordmark($('.home .wordmark'), { clickToPlay: true });
   setupWordmark($('#logo-home'));
+  setupAsciiMark($('.ascii-mark'));
   if (playHome && !$('#home').classList.contains('hidden')) setTimeout(playHome, 380);
   // the glow behind the home wordmark leans a little towards the pointer
   const home = $('#home');
@@ -1065,19 +1079,11 @@ let lastData = null;     // parsed + the saved data for the company
 
 function buildData() {
   const p = lastParsed.parsed;
-  const entry = p.company ? store.companies[p.company.toLowerCase()] : null;
-  let questions = entry ? aiApply(entry, entry.questions) : [];
-  let roleMatched;
-  if (p.role && questions.length) {
-    const f = questions.filter(q => (q.role_title || '').toLowerCase().includes(p.role.toLowerCase()));
-    roleMatched = f.length > 0;
-    if (f.length) questions = f;
-  }
+  const entry = p.company ? own(store.companies, p.company.toLowerCase()) : null;
   return { query: lastParsed.query, parsed: p, company: entry ? { name: entry.name } : null,
-           questions, reviews: entry ? entry.reviews : [],
+           questions: entry ? aiApply(entry, entry.questions) : [], reviews: entry ? entry.reviews : [],
            experiences: entry ? (entry.experiences || []).map(x => ({ ...x, questions: aiApply(entry, x.questions, false) })) : [],
-           official: entry ? (entry.official || []) : [],
-           role_matched: roleMatched };
+           official: entry ? (entry.official || []) : [] };
 }
 
 let searchRun = 0;
@@ -1110,7 +1116,8 @@ async function runSearch(q, src) {
   } catch (e) {
     if (run !== searchRun) return;
     $('#understood').textContent = '';
-    $('#report').innerHTML = `<div class="empty"><h3>Search failed</h3>${esc(e.message)}</div>`;
+    $('#report').innerHTML = emptyHtml('Search failed', esc(e.message), '<button class="btn primary" type="button" data-search-again>Try again</button>');
+    $('[data-search-again]').onclick = () => runSearch(q, src);
   }
 }
 
@@ -1123,7 +1130,7 @@ function keepScreen() {
   const notices = [...$$('#report > .notice[id]')];
   const open = [...$$('#report details')].map(x => x.open);
   const chip = $('#tab-body button.chip-btn.active');
-  const by = chip && ['subject', 'outcome', 'level'].find(k => chip.dataset[k]);
+  const by = chip && ['outcome', 'level'].find(k => chip.dataset[k]);
   return () => {
     $('#report').prepend(...notices);
     const details = [...$$('#report details')];
@@ -1174,7 +1181,7 @@ function understoodLine(p) {
       ${chip('Rounds', (p.rounds || []).join(', '))}
       ${chip('Topics', (p.topics || []).map(t => t.name).join(', '))}
       ${chip('Looking for', (p.intents || []).map(i => INTENT_LABEL[i] || i).join(', '))}
-      <button class="linkbtn accent" id="u-edit" type="button">Edit</button>
+      <button class="btn small" id="u-edit" type="button">Edit</button>
     </span>
     ${p.corrected_from ? `<span class="u-note">Showing results for <b>${esc(p.company)}</b>. You typed “${esc(p.corrected_from)}”.</span>` : ''}
     ${p.company_source === 'guess' ? `<span class="u-note">Prepify took “${esc(p.company)}” to be the company. If that's wrong, click Edit.</span>` : ''}
@@ -1183,7 +1190,7 @@ function understoodLine(p) {
       <label>Company<input id="u-company" name="company" autocomplete="organization" spellcheck="false" value="${esc(p.company || '')}" /></label>
       <label>Role<input id="u-role" name="role" autocomplete="organization-title" value="${esc(p.role || '')}" placeholder="Any role…" /></label>
       <button class="btn small primary" type="submit">Apply</button>
-      <button class="linkbtn" type="button" id="u-cancel">Cancel</button>
+      <button class="btn small" type="button" id="u-cancel">Cancel</button>
     </form>`;
   $('#u-edit').onclick = () => { $('#u-form').classList.remove('hidden'); $('#u-company').focus(); };
   $('#u-cancel').onclick = () => $('#u-form').classList.add('hidden');
@@ -1198,8 +1205,7 @@ function understoodLine(p) {
 
 function noCompany() {
   $('#panel').innerHTML = '';
-  $('#report').innerHTML = `<div class="empty"><h3>Which company do you mean?</h3>
-    Try naming it, for example <i>Infosys interview questions</i> or <i>Accenture ASE interview process</i>.</div>`;
+  $('#report').innerHTML = emptyHtml('Which company do you mean?', 'Try naming it, for example <i>Infosys interview questions</i> or <i>Accenture ASE interview process</i>.');
 }
 
 // ---------- guest view: links only ----------
@@ -1209,23 +1215,20 @@ function renderGuest(d) {
   const name = companyName(d);
   const links = [...Object.entries(SITES).filter(([, x]) => x.url(name)), ['Google', GOOGLE]];
   $('#report').innerHTML = `
-    <header class="dash-head">
-      <div class="dash-title">
-        <h2>${esc(name)}</h2>
-        <p>Guest mode shows a link to each source. Sign in to pull the questions and experiences into Prepify.</p>
-      </div>
-      <div class="dash-actions"><button class="btn primary" data-signin>Sign in with Google</button></div>
+    <header class="section dash-head">
+      <h2>${esc(name)}</h2>
+      <p class="sub">Guest mode shows a link to each source. Sign in to pull the questions and experiences into Prepify.</p>
+      <div class="actions"><button class="btn primary" data-signin>Sign in with Google</button></div>
     </header>
-    ${jdBanner(d)}
-    <div class="link-grid">${links.map(([label, s]) => `
-      <a class="link-row" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}: ${esc(name)} (opens in a new tab)">
+    <section class="section"><h2>Sources</h2><div class="src-grid">${links.map(([label, s]) => `
+      <a class="src-tile" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}: ${esc(name)} (opens in a new tab)">
         <span class="mark" style="--c:${s.color}">${esc(s.mark)}</span>
-        <span class="lr-text"><b>${esc(label)}</b><span>${esc(label === 'Google' ? 'Web results' : s.host)}</span></span>
-        <span class="lr-arrow" aria-hidden="true">↗</span>
+        <span class="st-text"><b>${esc(label)}</b><span class="st-sub">${esc(label === 'Google' ? 'Web results' : s.host)}</span></span>
+        <span class="st-arrow" aria-hidden="true">↗</span>
       </a>`).join('')}
-    </div>`;
+    </div></section>`;
   $$('#report [data-signin]').forEach(b => b.onclick = openSignin);
-  $('#panel').innerHTML = `<div class="panel">${jdPanelHtml()}${aiPanelHtml()}</div>`;
+  $('#panel').innerHTML = jdPanelHtml(d) + aiPanelHtml();
   wireAiPanel();
   wireJdPanel(d);
 }
@@ -1252,33 +1255,18 @@ function groupBySource(d) {
   (d.experiences || []).forEach(x => add(x, 'experiences'));
   (d.official || []).forEach(x => add(x, 'official'));
   groups.forEach(g => {
+    // a question told only inside an experience counts for the site too, so tiles, pages and totals agree
+    const have = new Set(g.questions.map(q => dupKey(q.group || q.text)));
+    g.experiences.forEach(x => (x.questions || []).forEach(q => {
+      const k = dupKey(q.group || q.text);
+      if (!have.has(k)) { have.add(k); g.questions.push({ ...q, source: g.name, url: x.url, role_title: x.role, created_at: x.created_at }); }
+    }));
     g.answers = g.questions.reduce((n, q) => n + (q.answers || []).length, 0);
     g.newest = [...g.questions, ...g.reviews, ...g.experiences, ...g.official].map(x => x.created_at).sort().at(-1);
   });
   return [...groups.values()];
 }
 const hasData = (g) => g.questions.length || g.reviews.length || g.experiences.length || g.official.length;
-
-// Subject of a question, from its wording (sites rarely label it). First match wins,
-// so specific technical subjects come before broad ones like HR.
-const SUBJECTS = [
-  ['SQL & DBMS', /\b(sql|dbms|rdbms|databases?|normali[sz]ation|primary key|foreign key|acid propert|inner join|outer join|left join|right join|sql joins?|stored procedure|indexing|nosql|mongodb|mysql|postgres(ql)?|(second|third|nth|top \d+) highest salary|highest salary|employee table|from the \w+ table|write (a|an) (sql )?query|sql query)\b/i],
-  ['OOP', /\b(oops?|object[- ]oriented|inheritance|polymorphism|encapsulation|abstraction|overloading|overriding|abstract class)\b/i],
-  ['System Design', /\b(system design|design (a|an|the) |architecture|scalab|high[- ]level design|low[- ]level design|microservices?|load balanc|distributed system|concurrent users)/i],
-  ['Data & ML', /\b(machine learning|ml model|data science|forecast|regression|classification|neural|deep learning|llm|nlp|statistic|a\/b test)/i],
-  ['Coding & DSA', /\b(array|string|linked ?list|binary tree|tree|graph|sort(ing)?|binary search|dynamic programming|recursion|stack|queue|hash ?map|palindrome|fibonacci|reverse|algorithm|time complexity|leetcode|coding|write a (function|program|code))\b/i],
-  ['OS & Networks', /\b(operating system|multithreading|threads?|deadlock|semaphore|paging|virtual memory|computer networks?|networking|tcp|udp|osi model|ip address|dns)\b/i],
-  ['Cloud & DevOps', /\b(cloud|aws|azure|gcp|docker|kubernetes|devops|ci\/?cd|git|jenkins|linux)\b/i],
-  ['Languages & Frameworks', /(c\+\+|\bc#|\bc language|\bc and c\b|\b(java|python|javascript|typescript|react|angular|spring|node(\.js)?|\.net|html|css|django|flask|golang|kotlin|pointers?)\b)/i],
-  ['Aptitude & Reasoning', /\b(aptitude|puzzle|reasoning|probability|percentage|ratio|time and work|logical)\b/i],
-  ['Projects & Experience', /\b(projects?|internship|product you built|worked on|final year|your role|previous (job|company)|experience)\b/i],
-  ['HR & Behavioral', /\b(yourself|why|strengths?|weakness|relocat|shifts?|salary|ctc|notice period|team|conflict|disagree|challenge|goals?|five years|hobb|motivat|pressure|join|tell me about a time|situation|career|manager)\b/i]
-];
-function subjectOf(q) {
-  if (q.category && q.category !== 'Other') return q.category;
-  const hit = SUBJECTS.find(([, re]) => re.test(q.text));
-  return hit ? hit[0] : 'General';
-}
 
 const STATUS_TEXT = {
   working: 'Reading in the background…',
@@ -1381,27 +1369,188 @@ function render(d, src = null) {
 // kept for old links
 function renderSource(d, src) { render(d, src); }
 
-// ----- dashboard: a header with the main actions, the sources, then what stands out across them -----
+// ----- the company page: header, process, questions, experiences, then the sources -----
 function renderDashboard(d, groups) {
   const name = companyName(d);
-  const withData = groups.filter(hasData);
-  const anything = withData.length > 0;
-  const nq = pulledQuestions(d).length;
-  const nx = (d.experiences || []).length;
-  let html = `
-    ${dashHeadHtml(d, groups, name)}
-    <div id="sources">${sourcesHtml(groups, name)}</div>
-    ${jdBanner(d)}${aiStripHtml(d)}`;
-  if (anything) html += glance(d, withData);
-  $('#report').innerHTML = html;
+  const anything = groups.some(hasData);
+  const sources = `<section class="section" id="sources-box" tabindex="-1"><h2>Sources</h2><div id="sources">${sourcesHtml(groups, name)}</div></section>`;
+  const qs = curateQuestions(d);
+  const xs = curateExperiences(d);
+  const process = processSummary(d);
+  $('#report').innerHTML = dashHeadHtml(d, groups, name) + (!anything ? sources :
+    jumpHtml(d, groups, qs, xs, process) + processHtml(process) + briefHtml(d) + questionsHtml(d, qs) + experiencesHtml(xs) +
+    sources + practiceHtml(d) + askHtml(d));
   wireDashHead(name);
+  wireJump();
+  wireQuestions();
+  wireExperiences(xs);
   wireBrief(d);
   wireAsk();
   wireCards(name);
-  wireJdBanner(d);
   wireAiStrip();
-  wirePdf();
 }
+
+// The row that stays under the search bar and jumps to each part of the page.
+function jumpHtml(d, groups, qs, xs, process) {
+  const parts = [['process', 'Rounds', process.rounds.length], ['questions', 'Questions', qs.length], ['experiences', 'Experiences', xs.length],
+    ['sources-box', 'Sources', groups.filter(hasData).length], ['practice', 'Practise', practiceHtml(d) ? '' : 0], ['ask', 'Ask', askHtml(d) ? '' : 0]];
+  return `<nav class="tabs" aria-label="On this page">${parts.filter(([, , n]) => n !== 0)
+    .map(([id, label, n]) => `<button class="tab" type="button" data-jump="${id}">${label}${n ? `<span>${n}</span>` : ''}</button>`).join('')}</nav>`;
+}
+function wireJump() {
+  $$('[data-jump]').forEach(b => b.onclick = () => {
+    const el = document.getElementById(b.dataset.jump);
+    if (!el) return;
+    el.scrollIntoView({ behavior: lessMotion() ? 'auto' : 'smooth', block: 'start' });
+    el.focus({ preventScroll: true });
+  });
+}
+
+// A count as ten blocks. Only ever next to the real number, which is what gets read out.
+function textBar(n, max) {
+  const full = max ? Math.min(10, Math.max(n ? 1 : 0, Math.round(10 * n / max))) : 0;
+  return `<span class="bar tbar" aria-hidden="true"><span style="width:${full * 10}%"></span></span>`;
+}
+
+function processHtml(p) {
+  if (!p.total) return '';
+  const notes = [
+    p.based && p.based < p.total && `The other ${p.total - p.based} ${p.total - p.based === 1 ? "doesn't" : "don't"} say.`,
+    p.disagree && 'Candidates disagree on the order, so this is the usual one.',
+    p.based && p.based < 3 && 'That is few reports: take it as a rough guide.'
+  ].filter(Boolean).join(' ');
+  return `<section class="section" id="process" tabindex="-1">
+    <h2>Interview process</h2>
+    ${p.based ? `<p class="sub">Rounds named in ${p.based === p.total ? 'all of' : `${p.based} of`} the ${plural(p.total, 'experience')} pulled, in the order candidates met them. ${notes}</p>
+      <ol class="rounds">${p.rounds.map(r => `<li><b>${esc(r.name)}</b>${textBar(r.n, p.based)}<span>${r.n} of ${plural(p.based, 'experience')}</span></li>`).join('')}</ol>`
+      : `<p class="sub">None of the ${plural(p.total, 'experience')} pulled ${p.total === 1 ? 'names' : 'name'} the interview rounds.</p>`}
+  </section>`;
+}
+
+// ----- the questions: one list, filtered and ranked the same way on the company page and on each source's page -----
+const Q_PAGE = 10;
+const qView = { of: '', pick: '', round: '', text: '', shown: Q_PAGE, list: [], site: null };
+
+function questionsHtml(d, list, site = null) {
+  const of = [d.query, site].join('|');                  // the filters stay while the same page is redrawn
+  if (qView.of !== of) Object.assign(qView, { of, pick: '', round: '', text: '', shown: Q_PAGE });
+  Object.assign(qView, { list, site });
+  if (!list.length) return '';
+  return `<section class="section" id="questions" tabindex="-1">
+    <h2>Questions <span class="n">${list.length}</span></h2>
+    <p class="sub">${site ? `Everything asked on ${esc(site)}.` : 'Every question once, with all its sources and answers.'} First what fits your search, then what was reported most often and most recently.</p>
+    ${site ? '' : aiStripHtml(d)}
+    <div class="qa-tools">
+      <input class="qa-filter" id="qa-filter" type="search" placeholder="Find in these questions…" aria-label="Find in these questions" value="${esc(qView.text)}" />
+      <div id="q-chips"></div>
+    </div>
+    <p class="count" id="q-count" role="status"></p>
+    <div class="qa-list" id="q-list"></div>
+    <div class="actions" id="q-more"></div>
+  </section>`;
+}
+
+const Q_PICKS = {
+  '': () => true,
+  __fit: (q) => q.fit.length > 0,
+  __jd: (q) => jdSkillsIn(q.text).length > 0
+};
+function questionsMatching({ pick = qView.pick, round = qView.round } = {}) {
+  const text = qView.text.trim().toLowerCase();
+  return qView.list.filter(q => (Q_PICKS[pick] ? Q_PICKS[pick](q) : q.subject === pick) && (!round || q.round_type === round) &&
+    (!text || [q.text, q.subject, q.round_type, ...q.sources].join(' ').toLowerCase().includes(text)));
+}
+
+function drawQuestions() {
+  if (!$('#q-list')) return;
+  // every chip counts what a click on it would list, with the other filters still on
+  const tally = (items, key) => items.reduce((m, q) => (key(q) ? m.set(key(q), (m.get(key(q)) || 0) + 1) : m), new Map());
+  const bySize = (m, picked) => [...(picked && !m.has(picked) ? m.set(picked, 0) : m)].sort((a, b) => b[1] - a[1]);
+  const chip = (kind, value, label, n) => `<button class="chip-btn ${qView[kind] === value ? 'active' : ''}" type="button" aria-pressed="${qView[kind] === value}" data-q-${kind}="${esc(value)}">${esc(label)} <span>${n}</span></button>`;
+  const inRound = questionsMatching({ pick: '' });
+  const inPick = questionsMatching({ round: '' });
+  const subjects = bySize(tally(inRound, q => q.subject), Q_PICKS[qView.pick] ? '' : qView.pick);
+  const rounds = bySize(tally(inPick, q => q.round_type), qView.round);
+  const special = [['__fit', 'Matches your search'], ['__jd', 'Matches your JD']]
+    .map(([k, label]) => [k, label, inRound.filter(Q_PICKS[k]).length]).filter(([k, , n]) => n || qView.pick === k);
+  $('#q-chips').innerHTML = `<div class="chips" role="group" aria-label="Filter by subject">${chip('pick', '', 'All', inRound.length)}
+      ${special.map(([k, label, n]) => chip('pick', k, label, n)).join('')}${subjects.map(([s, n]) => chip('pick', s, s, n)).join('')}</div>
+    ${rounds.length ? `<div class="chips" role="group" aria-label="Filter by round">${chip('round', '', 'Any round', inPick.length)}${rounds.map(([r, n]) => chip('round', r, r, n)).join('')}</div>` : ''}`;
+  const found = questionsMatching();
+  const shown = found.slice(0, qView.shown);
+  $('#q-count').textContent = found.length ? `Showing ${shown.length} of ${plural(found.length, 'question')}${found.length < qView.list.length ? ` (${qView.list.length} in all)` : ''}` : '';
+  $('#q-list').innerHTML = shown.map((q, i) => qaCard(q, i, qView.site)).join('') ||
+    emptyHtml('No question matches', 'Try another word, or clear the filters.', '<button class="btn small" type="button" data-q-clear>Clear the filters</button>');
+  const left = found.length - shown.length;
+  $('#q-more').innerHTML = (left ? `<button class="btn" type="button" data-q-more>Show ${Math.min(left, Q_PAGE * 2)} more</button>` : '') + aiAnswerBatchButton(shown);
+  $$('#questions [data-q-pick], #questions [data-q-round]').forEach(b => b.onclick = () => {
+    const kind = b.dataset.qPick !== undefined ? 'pick' : 'round';
+    const value = kind === 'pick' ? b.dataset.qPick : b.dataset.qRound;
+    Object.assign(qView, { [kind]: value, shown: Q_PAGE });
+    drawQuestions();
+    const again = [...$$(`#questions [data-q-${kind}]`)].find(x => x.getAttribute(`data-q-${kind}`) === value);
+    if (again) again.focus({ preventScroll: true });
+  });
+  const more = $('[data-q-more]');
+  if (more) more.onclick = () => {
+    const from = shown.length;
+    qView.shown += Q_PAGE * 2;
+    drawQuestions();
+    const next = $$('#q-list .qa-card')[from];
+    if (next) next.focus({ preventScroll: true });
+  };
+  const clear = $('[data-q-clear]');
+  if (clear) clear.onclick = () => { Object.assign(qView, { pick: '', round: '', text: '', shown: Q_PAGE }); $('#qa-filter').value = ''; drawQuestions(); $('#qa-filter').focus(); };
+  $$('#q-list .more-btn').forEach(b => {
+    b.dataset.label = b.textContent;
+    b.onclick = () => {
+      const open = b.previousElementSibling.classList.toggle('hidden') === false;
+      b.textContent = open ? 'Hide answers' : b.dataset.label;
+      b.setAttribute('aria-expanded', open);
+    };
+  });
+  wireAiAnswers();
+}
+function wireQuestions() {
+  const box = $('#qa-filter');
+  if (!box) return;
+  box.oninput = () => { if (box.value === qView.text) return; Object.assign(qView, { text: box.value, shown: Q_PAGE }); drawQuestions(); };
+  drawQuestions();
+}
+
+// ----- the experiences, from every source -----
+const xpView = { of: '', shown: 3 };
+function experiencesHtml(xs) {
+  if (xpView.of !== lastData.query) Object.assign(xpView, { of: lastData.query, shown: 3 });
+  if (!xs.length) return '';
+  const left = xs.length - xpView.shown;
+  return `<section class="section" id="experiences" tabindex="-1">
+    <h2>Experiences <span class="n">${xs.length}</span></h2>
+    <p class="sub">${lastData.parsed.role ? `Those for ${esc(lastData.parsed.role)} first, then the newest.` : 'Newest first.'} Open one to read it all.</p>
+    <div class="xp-list">${xs.slice(0, xpView.shown).map((x, i) => xpCard(x, i, true)).join('')}</div>
+    ${left > 0 ? `<div class="actions"><button class="btn" type="button" data-xp-more>Show ${Math.min(left, 10)} more</button></div>` : ''}
+  </section>`;
+}
+function wireExperiences(xs) {
+  const more = $('[data-xp-more]');
+  if (!more) return;
+  more.onclick = () => {
+    const from = xpView.shown;
+    xpView.shown += 10;
+    $('#experiences').outerHTML = experiencesHtml(xs);
+    wireExperiences(xs);
+    const next = $$('#experiences summary')[from];
+    if (next) next.focus({ preventScroll: true });
+  };
+}
+
+// An empty state: a small drawing, what's missing, and what to do about it.
+const ART = ` .------------.
+ | >_         |
+ |            |
+ '------------'`;
+const emptyHtml = (title, text, action = '') => `<div class="empty"><pre class="art" aria-hidden="true">${ART}</pre>
+  <div><h3>${title}</h3><p>${text}</p>${action ? `<div class="actions">${action}</div>` : ''}</div></div>`;
 
 // Sources whose last pull didn't work, by what they need.
 function sourceProblems(groups, name) {
@@ -1428,18 +1577,20 @@ function dashHeadHtml(d, groups, name) {
   if (prob.act.length) notes.push(`<span class="dash-note act">Needs you: ${prob.act.map(x => `${esc(x.name)} (${esc(x.action.toLowerCase())})`).join(', ')}. Click the tile; Prepify then runs only that source again.</span>`);
   if (prob.missing.length) notes.push(`<span class="dash-note">${esc(listNames(prob.missing))} ${prob.missing.length === 1 ? 'has' : 'have'} nothing for ${esc(name)}.</span>`);
   if (prob.retry.length) notes.push(`<span class="dash-note">${esc(listNames(prob.retry))} didn't finish or found nothing. Retry runs only ${prob.retry.length === 1 ? 'that one' : 'those'}.</span>`);
-  return `<header class="dash-head" id="dash-head">
-      <div class="dash-title">
-        <h2>${esc(name)}</h2>
-        <p>${anything ? `${plural(nq, 'question')} · ${plural(nx, 'experience')} · from ${plural(withData.length, 'source')}. Open a source to read everything it has.`
-          : 'Nothing pulled yet. Pull the sources and their questions and experiences appear here.'}</p>
-        ${notes.join('')}
-      </div>
-      <div class="dash-actions">
-        ${prob.retry.length ? `<button class="btn" data-retry-failed>Retry ${prob.retry.length === 1 ? esc(prob.retry[0]) : `${prob.retry.length} failed`}</button>` : ''}
-        <button class="btn ${anything ? '' : 'primary'}" data-pull-all>Pull all sources</button>
+  // while pulling: how far it is, in words and as a bar
+  const asked = groups.map(g => pulls[pullKey(name, g.name)] && { name: g.name, ...pulls[pullKey(name, g.name)] }).filter(Boolean);
+  const reading = asked.filter(p => p.status === 'working');
+  if (reading.length) notes.unshift(`<span class="dash-note busy"><span class="spinner"></span>Reading ${esc(listNames(reading.map(p => p.name)))} ${textBar(asked.length - reading.length, asked.length)} ${asked.length - reading.length} of ${asked.length} done</span>`);
+  return `<header class="section dash-head" id="dash-head">
+      <h2>${esc(name)}</h2>
+      ${anything ? '' : `<pre class="art" aria-hidden="true">${ART}</pre>`}
+      <p class="sub">${anything ? `${plural(nq, 'different question')} and ${plural(nx, 'experience')} from ${plural(withData.length, 'source')}.`
+        : 'Nothing pulled yet. Pull the sources, and their questions and experiences appear here as one list.'}</p>
+      ${notes.join('')}
+      <div class="actions">
         ${anything ? '<button class="btn primary" data-pdf="">Download PDF</button>' : ''}
-        ${anything && hasBrief() ? '<button class="btn" data-pdf="BRIEF">Download brief</button>' : ''}
+        <button class="btn ${anything ? '' : 'primary'}" data-pull-all>Pull all sources</button>
+        ${prob.retry.length ? `<button class="btn" data-retry-failed>Retry ${prob.retry.length === 1 ? esc(prob.retry[0]) : `${prob.retry.length} failed`}</button>` : ''}
       </div>
     </header>`;
 }
@@ -1451,64 +1602,6 @@ function wireDashHead(name) {
     if (retry.length) pullSources(name, retry);           // only the ones that failed
   });
   wirePdf();
-}
-
-// Questions that fit the rounds or topics named in the search ("Amazon HR questions", "... SQL ...").
-const ROUND_SUBJECTS = {
-  HR: ['HR & Behavioral'], Behavioural: ['HR & Behavioral'], Managerial: ['HR & Behavioral', 'Projects & Experience'],
-  'System design': ['System Design'], Coding: ['Coding & DSA'], 'Online assessment': ['Coding & DSA', 'Aptitude & Reasoning'],
-  Aptitude: ['Aptitude & Reasoning'], Puzzles: ['Aptitude & Reasoning'], 'Machine coding': ['Coding & DSA', 'Languages & Frameworks'],
-  Technical: ['SQL & DBMS', 'OOP', 'System Design', 'Data & ML', 'Coding & DSA', 'OS & Networks', 'Cloud & DevOps', 'Languages & Frameworks', 'Projects & Experience'],
-  'Case study': ['Data & ML', 'Aptitude & Reasoning']
-};
-function searchFocus(d) {
-  const p = d.parsed;
-  const subjects = new Set((p.rounds || []).flatMap(r => ROUND_SUBJECTS[r] || []));
-  const topics = (p.topics || []).map(t => rxFor(t.pattern));
-  if (!subjects.size && !topics.length) return null;
-  const label = [...(p.rounds || []), ...(p.topics || []).map(t => t.name)].join(', ');
-  const qs = pulledQuestions(d).filter(q => subjects.has(subjectOf(q)) || topics.some(rx => rx.test(q.text)));
-  return { label, qs };
-}
-
-// Cross-source highlights shown under the boxes.
-function glance(d, withData) {
-  const subjects = {};
-  d.questions.forEach(q => { const s = subjectOf(q); subjects[s] = (subjects[s] || 0) + 1; });
-  const sites = new Map();
-  d.questions.forEach(q => {
-    const k = qKey(q);
-    const e = sites.get(k) || { text: q.text, sites: new Set() };
-    e.sites.add(q.source);
-    sites.set(k, e);
-  });
-  const repeated = [...sites.values()].filter(e => e.sites.size > 1);
-
-  let html = '<div class="glance">' + briefHtml(d) + practiceHtml(d) + askHtml(d);
-  const focus = searchFocus(d);
-  if (focus) {
-    html += `<section class="section">
-        <h2>Your search: ${esc(focus.label)}</h2>
-        <p class="sub">${focus.qs.length ? `${plural(focus.qs.length, 'pulled question')} on this, from every source.` : 'None of the pulled questions are on this yet. Pull more sources, or add the job description for practice questions.'}</p>
-        ${focus.qs.length ? `<ol class="repeat-list">${focus.qs.slice(0, 15).map(q => `<li><span>${esc(q.text)}</span><small>${[...q.sources].map(esc).join(' + ')}</small></li>`).join('')}</ol>` : ''}
-      </section>`;
-  }
-  if (Object.keys(subjects).length) {
-    html += `<section class="section">
-        <h2>Subjects asked</h2>
-        <p class="sub">Across all sources, ${aiOn() && !ai.showOriginal ? 'tagged by AI assist' : "worked out from each question's wording"}.</p>
-        <div class="chips static">${Object.entries(subjects).sort((a, b) => b[1] - a[1])
-          .map(([s, n]) => `<span class="chip-btn">${esc(s)} <span>${n}</span></span>`).join('')}</div>
-      </section>`;
-  }
-  if (repeated.length) {
-    html += `<section class="section">
-        <h2>Asked on more than one site</h2>
-        <p class="sub">The strongest signals: the same question reported independently.</p>
-        <ol class="repeat-list">${repeated.map(e => `<li><span>${esc(e.text)}</span><small>${[...e.sites].map(esc).join(' + ')}</small></li>`).join('')}</ol>
-      </section>`;
-  }
-  return html + '</div>';
 }
 
 function openSource(src, tab = null) {
@@ -1566,7 +1659,7 @@ function renderSourcePage(d, g, groups) {
   $('#report').innerHTML = `
     <nav class="crumbs" aria-label="Breadcrumb">
       <a class="btn small" href="${urlFor(d.query)}" data-nav>← Back to results</a>
-      <span class="crumb-path"><a class="linkbtn" href="${urlFor(d.query)}" data-nav>${esc(name)}</a><span aria-hidden="true">›</span><b aria-current="page">${esc(g.name)}</b></span>
+      <span class="crumb-path"><a href="${urlFor(d.query)}" data-nav>${esc(name)}</a><span aria-hidden="true">›</span><b aria-current="page">${esc(g.name)}</b></span>
       <nav class="switcher" aria-label="Sources">
         ${groups.filter(hasData).map(o => `
           <a class="switch ${o.name === g.name ? 'active' : ''}" href="${urlFor(d.query, o.name)}" data-nav ${o.name === g.name ? 'aria-current="page"' : ''}>
@@ -1575,15 +1668,12 @@ function renderSourcePage(d, g, groups) {
       </nav>
     </nav>
 
-    <header class="source-hero">
-      <span class="mark big" style="--c:${s.color}">${esc(s.mark)}</span>
-      <div class="hero-text">
-        <h1>${esc(g.name)} <span class="dim">· ${esc(name)}</span></h1>
-        <div class="sub">${g.official.length
+    <header class="section dash-head">
+      <h1>${esc(g.name)} <span class="dim">· ${esc(name)}</span></h1>
+        <p class="sub">${g.official.length
           ? `${plural(g.official.length, 'official page')} · ${plural(g.official.reduce((n, pg) => n + (pg.sections || []).length, 0), 'section')}`
-          : `${plural(counts.experiences, 'experience')} · ${plural(counts.questions, 'question')} · ${plural(g.answers, 'answer')}${counts.reviews ? ' · ' + plural(counts.reviews, 'review') : ''}`} · pulled ${fmtDate(g.newest)}</div>
-      </div>
-      <div class="head-actions">
+          : `${plural(counts.experiences, 'experience')} · ${plural(counts.questions, 'question')} · ${plural(g.answers, 'answer')}${counts.reviews ? ' · ' + plural(counts.reviews, 'review') : ''}`} · pulled ${fmtDate(g.newest)}</p>
+      <div class="actions">
         <button class="btn primary" data-pdf="${esc(g.name)}">Download PDF</button>
         ${SITES[g.name] && !SITES[g.name].linkOnly ? `<button class="btn" id="refresh-src" data-src="${esc(g.name)}">Pull again</button>` : ''}
         ${s.url && s.url(name) ? `<a class="btn" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer">Open ${esc(g.name)} ↗</a>` : ''}
@@ -1597,14 +1687,14 @@ function renderSourcePage(d, g, groups) {
 
     <div class="page-foot">
       <a class="btn" href="${urlFor(d.query)}" data-nav>← Back to results</a>
-      <button class="linkbtn" id="to-top">Back to top ↑</button>
+      <button class="btn" id="to-top">Back to top ↑</button>
     </div>`;
 
   const showTab = (k) => {
     $$('.tabs .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === k); t.setAttribute('aria-selected', t.dataset.tab === k); });
     history.replaceState({ q: d.query, src: g.name, tab: k }, '', urlFor(d.query, g.name, k));
     const body = $('#tab-body');
-    body.innerHTML = tabBody(k, g, groups);
+    body.innerHTML = tabBody(k, g, d);
     body.classList.remove('tab-enter');
     void body.offsetWidth;                         // fade the new tab's content in
     body.classList.add('tab-enter');
@@ -1620,63 +1710,52 @@ function renderSourcePage(d, g, groups) {
   wirePdf();
 }
 
-function tabBody(k, g, groups) {
+// The heading every tab's box starts with.
+const boxHead = (title, n, sub = '') => `<h2>${title} <span class="n">${n}</span></h2>${sub ? `<p class="sub">${sub}</p>` : ''}`;
+
+function tabBody(k, g, d) {
   if (k === 'official') {
-    return `<div class="official-list">${g.official.map(pg => `
-      <article class="official-page">
-        <header>
-          <a class="thread-title" href="${safeUrl(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.title)} ↗</a>
-          <div class="thread-meta">Official page · read ${fmtDate(pg.created_at)}</div>
-        </header>
+    return g.official.map(pg => `
+      <article class="section">
+        <h2>${esc(pg.title || 'Official page')}</h2>
+        <p class="sub"><a href="${safeUrl(pg.url)}" target="_blank" rel="noopener noreferrer">Open the official page ↗</a> · read ${fmtDate(pg.created_at)}</p>
         ${(pg.sections || []).map(sec => `
           <section class="official-section">
             <h3>${esc(sec.heading)}</h3>
             ${richText(sec.text)}
           </section>`).join('')}
-      </article>`).join('')}</div>`;
+      </article>`).join('');
   }
 
   if (k === 'experiences') {
     const list = [...g.experiences].sort(byDateDesc);
     const counts = { good: 0, bad: 0, none: 0 };
     list.forEach(x => { counts[outcomeKind(x.outcome) || 'none'] += 1; });
-    return `
+    return `<section class="section">${boxHead('Experiences', list.length, 'Newest first. Open one to read it all.')}
       <div class="qa-tools">
+        <input class="qa-filter" id="xp-filter" type="search" placeholder="Find in these experiences…" aria-label="Find in these experiences" />
         <div class="chips">
           <button class="chip-btn active" data-outcome="">All <span>${list.length}</span></button>
           ${counts.good ? `<button class="chip-btn" data-outcome="good">Offer or selected <span>${counts.good}</span></button>` : ''}
           ${counts.bad ? `<button class="chip-btn" data-outcome="bad">No offer or rejected <span>${counts.bad}</span></button>` : ''}
           ${counts.none && counts.none !== list.length ? `<button class="chip-btn" data-outcome="none">Outcome not stated <span>${counts.none}</span></button>` : ''}
         </div>
-        <input class="qa-filter" id="xp-filter" placeholder="Filter experiences…" aria-label="Filter experiences" />
       </div>
       <div class="xp-list">${list.map((x, i) => xpCard(x, i)).join('')}</div>
-      <p class="qa-none hidden" id="xp-none">No experiences match.</p>`;
+      <div class="hidden" id="xp-none">${emptyHtml('No experience matches', 'Try another word, or choose All.')}</div></section>`;
   }
 
   if (k === 'questions') {
-    const elsewhere = new Map();
-    groups.filter(o => o.name !== g.name).forEach(o => o.questions.forEach(q => elsewhere.set(qKey(q), o.name)));
-    const subjects = {};
-    const qs = g.questions.map(q => { const subject = subjectOf(q); subjects[subject] = (subjects[subject] || 0) + 1; return { ...q, subject }; });
-    const inJd = jdNow() ? qs.filter(q => jdSkillsIn(q.text).length).length : 0;
-    return `
-      <div class="qa-tools">
-        <div class="chips">
-          <button class="chip-btn active" data-subject="">All <span>${qs.length}</span></button>
-          ${inJd ? `<button class="chip-btn jd" data-subject="__jd">Matches your JD <span>${inJd}</span></button>` : ''}
-          ${Object.entries(subjects).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<button class="chip-btn" data-subject="${esc(c)}">${esc(c)} <span>${n}</span></button>`).join('')}
-        </div>
-        <input class="qa-filter" id="qa-filter" placeholder="Filter questions…" aria-label="Filter questions" />
-        ${aiAnswerBatchButton(qs)}
-      </div>
-      <div class="qa-list">${qs.map((q, i) => qaCard(q, i, g.name, elsewhere.get(qKey(q)))).join('')}</div>
-      <p class="qa-none hidden" id="qa-none">No questions match.</p>`;
+    // this site's own questions and answers; the other sites that have the same question are named on the card
+    const all = new Map(pulledQuestions(d).map(q => [dupKey(q.group), q.sources]));
+    const list = curateQuestions({ ...d, questions: g.questions, experiences: g.experiences });
+    list.forEach(q => { q.also = [...(all.get(dupKey(q.group)) || [])].filter(s => s !== g.name); });
+    return questionsHtml(d, list, g.name);
   }
 
   if (k === 'discussions') {
     const threads = g.experiences.filter(x => (x.discussion || []).length).sort((a, b) => (b.score || 0) - (a.score || 0));
-    return `<div class="thread-list">${threads.map(x => `
+    return `<section class="section">${boxHead('Discussions', threads.length, 'Most upvoted first.')}<div class="thread-list">${threads.map(x => `
       <article class="thread">
         <header>
           <a class="thread-title" href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.role || 'Discussion')}</a>
@@ -1684,49 +1763,21 @@ function tabBody(k, g, groups) {
         </header>
         ${x.process ? `<details class="thread-post"><summary>Original post</summary>${richText(x.process)}</details>` : ''}
         <ul class="xp-discussion">${x.discussion.map(c => `<li><span class="score">▲ ${esc(c.score)}</span>${richText(c.text)}</li>`).join('')}</ul>
-      </article>`).join('')}</div>`;
+      </article>`).join('')}</div></section>`;
   }
 
-  if (k === 'reviews') return `<div class="review-list">${g.reviews.map(r => reviewHtml(r)).join('')}</div>`;
+  if (k === 'reviews') return `<section class="section">${boxHead('Reviews', g.reviews.length)}<div class="review-list">${g.reviews.map(r => reviewHtml(r)).join('')}</div></section>`;
 
-  return `<p class="sub">Every item on this page came from one of these pages.</p>
+  return `<section class="section">${boxHead('Source pages', g.pages.size, 'Everything on this page came from one of these.')}
     ${[...g.pages.values()].map(pg => `
       <div class="result">
         <div class="title"><a href="${safeUrl(pg.url)}" target="_blank" rel="noopener noreferrer">${esc(pg.url)}</a></div>
         <div class="meta">${plural(pg.items, 'item')} · pulled ${fmtDate(pg.saved)}</div>
-      </div>`).join('')}`;
+      </div>`).join('')}</section>`;
 }
 
 function wireTab(k, company) {
-  $$('#tab-body .more-btn').forEach(b => {
-    b.dataset.label = b.textContent;
-    b.onclick = () => {
-      const box = b.previousElementSibling;
-      const open = box.classList.toggle('hidden') === false;
-      b.textContent = open ? 'Hide answers' : b.dataset.label;
-    };
-  });
-
-  if (k === 'questions') {
-    let subject = '';
-    const apply = () => {
-      const f = $('#qa-filter').value.trim().toLowerCase();
-      let shown = 0;
-      $$('.qa-card').forEach(c => {
-        const ok = (!subject || (subject === '__jd' ? c.dataset.jd === '1' : c.dataset.subject === subject)) && (!f || c.dataset.text.includes(f));
-        c.classList.toggle('hidden', !ok);
-        if (ok) shown += 1;
-      });
-      $('#qa-none').classList.toggle('hidden', shown > 0);
-    };
-    $$('#tab-body [data-subject]').forEach(b => b.onclick = () => {
-      subject = b.dataset.subject;
-      $$('#tab-body [data-subject]').forEach(x => x.classList.toggle('active', x === b));
-      apply();
-    });
-    $('#qa-filter').oninput = apply;
-    wireAiAnswers();
-  }
+  if (k === 'questions') wireQuestions();
 
   if (k === 'experiences') {
     let outcome = '';
@@ -1749,12 +1800,6 @@ function wireTab(k, company) {
   }
 }
 
-// newest experiences first; "3 months ago" style dates sort after real dates
-function xpTime(x) {
-  const t = Date.parse(x.date || '');
-  return isNaN(t) ? 0 : t;
-}
-const byDateDesc = (a, b) => xpTime(b) - xpTime(a);
 const sentence = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
 function badge(text, kind) {
@@ -1767,7 +1812,7 @@ function experienceKind(t) {
   return /positive/i.test(t || '') ? 'good' : /negative/i.test(t || '') ? 'bad' : '';
 }
 
-function xpCard(x, i) {
+function xpCard(x, i, showSource = false) {
   const block = (label, body) => body ? `<div class="xp-block"><div class="xp-label">${label}</div>${body}</div>` : '';
   const para = (t) => t ? richText(t) : '';
   const rounds = (x.rounds || []).length
@@ -1778,14 +1823,14 @@ function xpCard(x, i) {
   const preview = tidyText(x.process || x.application || (x.rounds && x.rounds[0] && `${x.rounds[0].name}: ${x.rounds[0].detail}`) || '').replace(/\n/g, ' ');
   const title = cleanRole(x.role) || `Interview experience ${i + 1}`;
   return `
-    <details class="xp-card" data-outcome="${outcomeKind(x.outcome) || 'none'}" ${i === 0 ? 'open' : ''}>
+    <details class="xp-card" data-outcome="${outcomeKind(x.outcome) || 'none'}" ${i === 0 && !showSource ? 'open' : ''}>
       <summary>
         <div class="xp-head">
           <span class="xp-role">${esc(title)}</span>
           <span class="xp-when">${esc([x.date, x.location].filter(Boolean).join(' · '))}</span>
         </div>
         <div class="xp-badges">
-          ${badge(x.outcome, outcomeKind(x.outcome))}${badge(x.experience, experienceKind(x.experience))}${badge(x.difficulty)}
+          ${showSource ? badge(x.source, 'src') : ''}${badge(x.outcome, outcomeKind(x.outcome))}${badge(x.experience, experienceKind(x.experience))}${badge(x.difficulty)}
           ${(x.rounds || []).length ? badge(plural(x.rounds.length, 'round')) : ''}${(x.questions || []).length ? badge(plural(x.questions.length, 'question')) : ''}
           ${x.comments ? badge(plural(x.comments, 'comment')) : ''}${x.score ? badge('▲ ' + x.score) : ''}
         </div>
@@ -1815,32 +1860,33 @@ function roundTag(q) {
 function qaActions(q, site, unanswered) {
   const write = unanswered && !aiAnswerFor(q) ? aiAnswerBlock(q, site) : '';
   const practise = practiseButton(q);
-  return write || practise ? `<div class="qa-actions">${write}${practise}</div>` : '';
+  return write || practise ? `<div class="actions">${write}${practise}</div>` : '';
 }
 
-function qaCard(q, i, site, alsoOn) {
-  const answers = q.answers || [];
-  const first = answers[0];
-  const rest = answers.slice(1);
+// One question: why it is listed here, its sources (each opens the original page), every answer, and what to do with it.
+function qaCard(q, i, site = null) {
+  const answer = (a, j) => `<div class="answer"><div class="a-label">Answer${q.answers.length > 1 ? ' ' + (j + 1) : ''}${site ? '' : ` · ${esc(q.answerFrom[j])}`}</div>${richText(a)}</div>`;
+  const rest = q.answers.slice(1);
+  const link = (s) => (q.links.has(s) ? `<a class="tag src" href="${safeUrl(q.links.get(s))}" target="_blank" rel="noopener noreferrer">${esc(s)} ↗</a>` : `<span class="tag src">${esc(s)}</span>`);
   return `
-    <article class="qa-card" data-subject="${esc(q.subject)}" data-text="${esc(q.text.toLowerCase())}" data-jd="${jdSkillsIn(q.text).length ? 1 : 0}">
-      <div class="qa-q"><span class="qnum">Q${i + 1}</span><span>${esc(q.text)}</span></div>
-      <div class="qa-tags">
-        <span class="tag">${esc(q.subject)}</span>
-        ${jdTagsHtml(q.text)}
-        ${roundTag(q)}
-        ${q.difficulty ? `<span class="tag">${esc(q.difficulty)}</span>` : ''}
-        ${alsoOn ? `<span class="tag good">Also on ${esc(alsoOn)}</span>` : ''}
+    <article class="qa-card" tabindex="-1">
+      <div class="qa-q"><span class="qnum">${i + 1}.</span><h3>${esc(q.text)}</h3></div>
+      <div class="qa-body">
+        ${q.why.length ? `<p class="why">${esc(q.why.join(' · '))}</p>` : ''}
+        <div class="qa-tags">
+          ${[...q.sources].map(link).join('')}
+          ${(q.also || []).length ? `<span class="tag good">Also on ${esc(listNames(q.also))}</span>` : ''}
+          <span class="tag">${esc(q.subject)}</span>
+          ${jdTagsHtml(q.text)}${roundTag(q)}
+          ${q.difficulty ? `<span class="tag">${esc(q.difficulty)}</span>` : ''}
+        </div>
+        ${q.answers.length ? `${answer(q.answers[0], 0)}
+          ${rest.length ? `<div class="more-answers hidden">${rest.map((a, j) => answer(a, j + 1)).join('')}</div>
+            <button class="btn small more-btn" type="button" aria-expanded="false">Show ${plural(rest.length, 'more answer')}</button>` : ''}`
+          : `<p class="none">No answer given on ${esc(site || listNames([...q.sources]))}.</p>${aiAnswerFor(q) ? aiAnswerBlock(q, site) : ''}`}
+        ${qaActions(q, site, !q.answers.length)}
+        ${practiceLinks(q)}
       </div>
-      ${first
-        ? `<div class="answer"><div class="a-label">Answer${answers.length > 1 ? ' 1' : ''}</div>${richText(first)}</div>
-           ${rest.length ? `
-             <div class="more-answers hidden">${rest.map((a, j) =>
-               `<div class="answer"><div class="a-label">Answer ${j + 2}</div>${richText(a)}</div>`).join('')}</div>
-             <button class="linkbtn more-btn">Show ${plural(rest.length, 'more answer')}</button>` : ''}`
-        : `<div class="answer none">No answer shown on ${esc(site)}</div>${aiAnswerFor(q) ? aiAnswerBlock(q, site) : ''}`}
-      ${qaActions(q, site, !first)}
-      ${practiceLinks(q)}
     </article>`;
 }
 
@@ -1858,16 +1904,17 @@ function reviewHtml(r) {
 // ---------- side panel (signed in) ----------
 function renderPanel(name, d) {
   $('#panel').innerHTML = `
-    <div class="panel">
-      ${jdPanelHtml()}
-      ${aiPanelHtml()}
-      <div class="panel-sep"></div>
-      <h3>Your saved prep</h3>
+    ${jdPanelHtml(d)}
+    ${aiPanelHtml()}
+    <section class="section">
+      <h2>Your saved prep</h2>
       ${hasExtension() ? '' : '<p class="note warn">The Prepify Capture extension isn\'t connected, so sources can\'t be pulled.</p>'}
-      <button class="linkbtn" id="panel-check">Run source check</button>
-      <button class="linkbtn danger" id="panel-clear">Delete all saved prep</button>
       <p class="note">Saved in this browser, on this computer, until you delete it or sign out. None of it is stored on a server.</p>
-    </div>`;
+      <div class="actions">
+        <button class="btn small" id="panel-check">Run source check</button>
+        <button class="btn small danger" id="panel-clear">Delete all saved prep</button>
+      </div>
+    </section>`;
   wireAiPanel();
   wireJdPanel(d);
   $('#panel-check').onclick = () => runSourceCheck(name);

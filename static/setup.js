@@ -25,13 +25,8 @@ function setupModal(id, html, { closable = false } = {}) {
 function openWelcome() {
   const el = setupModal('welcome-modal', `
     <form class="modal-box welcome-box" id="welcome-form" aria-labelledby="welcome-title" novalidate>
-      <div class="welcome-head">
-        <span class="mark big" style="--c:var(--accent)">F</span>
-        <div>
-          <h2 id="welcome-title">Hey, happy to know you're here!</h2>
-          <p class="modal-sub">A note from the people behind Prepify</p>
-        </div>
-      </div>
+      <h2 id="welcome-title">Hey, happy to know you're here!</h2>
+      <p class="modal-sub">A note from the people behind Prepify</p>
       <div class="welcome-note">
         <p>We're gang F-205, and we just want to know your name and Gmail for further processes.</p>
         <p class="welcome-sign">~ Animesh</p>
@@ -48,7 +43,7 @@ function openWelcome() {
       <p class="modal-note">Your name and email go to the Prepify team's user list. Your searches, everything you pull and your
         API key stay on this computer.</p>
       <div class="form-error hidden" id="welcome-error" role="alert"></div>
-      <div class="login-actions"><button class="btn primary" type="submit" id="welcome-go">Continue</button></div>
+      <div class="actions"><button class="btn primary" type="submit" id="welcome-go">Continue</button></div>
     </form>`);
   setTimeout(() => $('#welcome-name').focus(), 0);
   $('#welcome-form').onsubmit = async (e) => {
@@ -79,13 +74,8 @@ function openWelcome() {
 function openGroqKey(firstRun = false) {
   const el = setupModal('groq-modal', `
     <form class="modal-box welcome-box" id="groq-form" aria-labelledby="groq-title" novalidate>
-      <div class="welcome-head">
-        <span class="mark big" style="--c:var(--link)">AI</span>
-        <div>
-          <h2 id="groq-title">Add your Groq API key</h2>
-          <p class="modal-sub">Free, and it takes about a minute</p>
-        </div>
-      </div>
+      <h2 id="groq-title">Add your Groq API key</h2>
+      <p class="modal-sub">Free, and it takes about a minute</p>
       <p class="modal-sub">Prepify's AI features (tidying questions, reading job descriptions, the company brief and model answers)
         run on your own Groq key. It's saved only in this computer's settings.</p>
       <ol class="login-steps">
@@ -98,9 +88,9 @@ function openGroqKey(firstRun = false) {
         <input id="groq-key" name="groq-key" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…" required />
       </div>
       <div class="form-error hidden" id="groq-error" role="alert"></div>
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" type="submit" id="groq-go">Save key</button>
-        <button class="linkbtn" type="button" id="groq-skip">${firstRun ? 'Skip for now' : 'Cancel'}</button>
+        <button class="btn small" type="button" id="groq-skip">${firstRun ? 'Skip for now' : 'Cancel'}</button>
       </div>
       ${firstRun ? '<p class="modal-note">Without a key everything except the AI features works. You can add it later from the side panel.</p>' : ''}
     </form>`, { closable: !firstRun });

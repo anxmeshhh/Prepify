@@ -17,28 +17,35 @@
   <main id="home" class="home">
     <nav class="corner"><div class="auth" data-auth></div></nav>
     <div class="home-inner">
+      <pre class="ascii-mark" aria-hidden="true">██████╗ ██████╗ ███████╗██████╗ ██╗███████╗██╗   ██╗
+██╔══██╗██╔══██╗██╔════╝██╔══██╗██║██╔════╝╚██╗ ██╔╝
+██████╔╝██████╔╝█████╗  ██████╔╝██║█████╗   ╚████╔╝
+██╔═══╝ ██╔══██╗██╔══╝  ██╔═══╝ ██║██╔══╝    ╚██╔╝
+██║     ██║  ██║███████╗██║     ██║██║        ██║
+╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝     ╚═╝╚═╝        ╚═╝</pre>
       <h1 class="wordmark"><span class="dim">Prep</span>ify</h1>
       <p class="tagline">Interview experiences, questions and answers for any company, with a source on every item</p>
 
       <form id="home-form" class="searchbar big" autocomplete="off">
         <span class="prompt" aria-hidden="true">&gt;</span>
         <input id="home-q" name="q" type="search" aria-label="Search" placeholder="Search a company, role or round…" autofocus spellcheck="false" />
+        <kbd aria-hidden="true">/</kbd>
       </form>
 
-      <div class="home-actions">
+      <div class="actions">
         <button type="submit" form="home-form" class="btn primary">Search</button>
         <button type="button" id="home-research" class="btn">Research sources</button>
         <button type="button" id="home-jd" class="btn">Add job description</button>
       </div>
 
-      <section id="saved" class="saved hidden" aria-label="Saved prep"></section>
+      <section id="saved" class="section saved hidden" aria-label="Saved prep"></section>
 
       <p class="promo" id="mode-line"></p>
-      <p class="offered">Try:
-        <button class="example" type="button">Target Corporation interview questions</button>
-        <button class="example" type="button">Accenture ASE interview process</button>
-        <button class="example" type="button">TCS Ninja HR questions</button>
-        <button class="example" type="button">Amazon SDE 2 Bengaluru system design</button>
+      <p class="offered"><span>Try</span>
+        <button class="btn small example" type="button">Target Corporation interview questions</button>
+        <button class="btn small example" type="button">Accenture ASE interview process</button>
+        <button class="btn small example" type="button">TCS Ninja HR questions</button>
+        <button class="btn small example" type="button">Amazon SDE 2 Bengaluru system design</button>
       </p>
     </div>
   </main>
@@ -51,16 +58,18 @@
         <a href="/" class="wordmark small" id="logo-home"><span class="dim">Prep</span>ify</a>
         <form id="top-form" class="searchbar" autocomplete="off">
           <span class="prompt" aria-hidden="true">&gt;</span>
-          <input id="top-q" name="q" type="search" aria-label="Search" spellcheck="false" />
+          <input id="top-q" name="q" type="search" aria-label="Search" placeholder="Search a company, role or round…" spellcheck="false" />
+          <kbd aria-hidden="true">/</kbd>
+          <button class="btn small primary" type="submit">Search</button>
         </form>
         <div class="auth" data-auth></div>
       </div>
     </header>
 
     <div class="layout">
+      <div class="understood" id="understood"></div>
       <main class="main-col">
         <h1 class="visually-hidden" id="results-title">Search results</h1>
-        <p class="understood" id="understood"></p>
         <div id="report" tabindex="-1"></div>
       </main>
       <aside class="side-col" id="panel"></aside>
@@ -80,12 +89,13 @@
           <code>GOOGLE_CLIENT_ID=&lt;your id&gt;</code>.</p>
       </div>
       <p class="modal-note">Prepify's sign-in keeps only your name and email, and never sees your Glassdoor or AmbitionBox password. What you pull is saved in this browser, on this computer, not on a server. Signing out erases it.</p>
-      <button class="btn" id="signin-close">Close</button>
+      <div class="actions"><button class="btn" id="signin-close">Close</button></div>
     </div>
   </div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="/static/store.js"></script>
+  <script src="/static/curate.js"></script>
   <script src="/static/setup.js"></script>
   <script src="/static/ai.js"></script>
   <script src="/static/prep.js"></script>

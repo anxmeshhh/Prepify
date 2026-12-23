@@ -36,7 +36,7 @@ const clearTabStore = () => { try { sessionStorage.removeItem(STORE_KEY); } catc
 
 // ---------- records: 'jd', or 'c:' + the company's key ----------
 const recordIds = (s) => [...Object.keys(s.companies).map(k => 'c:' + k), ...(s.jd ? ['jd'] : [])];
-const getRecord = (s, id) => id === 'jd' ? s.jd : s.companies[id.slice(2)];
+const getRecord = (s, id) => id === 'jd' ? s.jd : Object.hasOwn(s.companies, id.slice(2)) ? s.companies[id.slice(2)] : undefined;
 const recordJson = (id) => { const x = getRecord(store, id); return x ? JSON.stringify(x) : null; };
 function setRecord(id, text) {
   const next = text && JSON.parse(text);
