@@ -309,6 +309,14 @@
     return cards.map(readExperience).filter(xp => xp.process || xp.questions.length || xp.rounds.length || xp.application);
   }
 
+  // The same question asked again in another round: the first round stays in round_type, others go to more_rounds.
+  function addRounds(into, rounds) {
+    rounds.filter(Boolean).forEach(r => {
+      if (!into.round_type) into.round_type = r;
+      else if (r !== into.round_type && !(into.more_rounds || []).includes(r)) into.more_rounds = [...(into.more_rounds || []), r];
+    });
+  }
+
   // A question with what is known about where it came from (role, date and page are optional extras).
   const sourced = (q, xp) => ({ ...q, role: xp.role || undefined, date: xp.date || undefined, url: xp.url });
 
@@ -323,7 +331,7 @@
     const add = (q) => {
       const k = q.text.toLowerCase();
       const have = seen.get(k);
-      if (have) q.answers.forEach(a => { if (!have.answers.includes(a)) have.answers.push(a); });
+      if (have) { q.answers.forEach(a => { if (!have.answers.includes(a)) have.answers.push(a); }); addRounds(have, [q.round_type, ...(q.more_rounds || [])]); }
       else { const nq = { ...q, answers: [...q.answers] }; seen.set(k, nq); questions.push(nq); }
     };
     experiences.forEach(xp => xp.questions.forEach(q => add(sourced(q, xp))));
@@ -705,7 +713,8 @@
     const add = (t) => {
       t = stripQLabel(t);
       last = xp.questions.find(q => q.text === t);
-      if (!last) { last = { text: t, answers: [], round_type: roundKind(round) }; xp.questions.push(last); }
+      if (last) addRounds(last, [roundKind(round)]);
+      else { last = { text: t, answers: [], round_type: roundKind(round) }; xp.questions.push(last); }
     };
     const list = chunks(root);
     for (const c of list) {

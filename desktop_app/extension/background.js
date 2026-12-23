@@ -118,7 +118,7 @@ async function pumpArticles() {
       try {
         const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
         jobs[tab.id] = { child: true, parent: Number(parentId), site: parent.site, company: parent.company,
-                         uiTabId: parent.uiTabId, reading: true, located: parent.located, match: parent.match };
+                         uiTabId: parent.uiTabId, run: parent.run, reading: true, located: parent.located, match: parent.match };
         return { tabId: tab.id, url };
       } catch (e) {
         return { failedFor: parentId };
@@ -168,7 +168,7 @@ async function articleDone(childId, payload, parentIdIfNoTab = null, wall = null
 
 function notifyUi(job, status, extra = {}) {
   chrome.tabs.sendMessage(job.uiTabId, {
-    type: 'research:update', site: job.site, company: job.company, status, ...extra
+    type: 'research:update', run: job.run, site: job.site, company: job.company, status, ...extra
   }).catch(() => {});
 }
 
@@ -221,7 +221,7 @@ const withLogins = (fn) => withState(getLoginTabs, setLoginTabs, fn);
 // Forgets a sign-in tab and returns what it was for (null: it wasn't one).
 const forgetLoginTab = (tabId) => withLogins(t => { const info = t[tabId] || null; delete t[tabId]; return info; });
 async function rememberLoginTab(tabId, job, reason) {
-  await withLogins(t => { t[tabId] = { site: job.site, company: job.company, uiTabId: job.uiTabId, reason }; });
+  await withLogins(t => { t[tabId] = { site: job.site, company: job.company, uiTabId: job.uiTabId, run: job.run, reason }; });
 }
 async function placeBesideApp(tabId, uiTabId) {
   try {
@@ -237,37 +237,42 @@ async function focusTab(tabId) {
 }
 
 // Prepify asked to show the sign-in page for a site: reuse the waiting tab or open a new one.
-async function openLogin(site, company, uiTabId) {
+async function openLogin(site, company, uiTabId, run) {
   const t = await getLoginTabs();
-  const found = Object.entries(t).find(([, v]) => v.site === site && v.uiTabId === uiTabId);
+  const found = Object.entries(t).find(([, v]) => v.site === site && v.uiTabId === uiTabId && v.run === run);
   if (found) {
     try { await focusTab(Number(found[0])); return; } catch (e) { await forgetLoginTab(found[0]); }
   }
   if (!START_URL[site]) return;
   const tab = await chrome.tabs.create({ url: START_URL[site](company), active: true });
   await placeBesideApp(tab.id, uiTabId);
-  await rememberLoginTab(tab.id, { site, company, uiTabId }, 'login');
+  await rememberLoginTab(tab.id, { site, company, uiTabId, run }, 'login');
 }
 
 async function loginCleared(tabId) {
   const info = await forgetLoginTab(tabId);
   if (!info) return;
-  chrome.tabs.sendMessage(info.uiTabId, { type: 'research:update', site: info.site, company: info.company, status: 'login-cleared' }).catch(() => {});
+  chrome.tabs.sendMessage(info.uiTabId, { type: 'research:update', run: info.run, site: info.site, company: info.company, status: 'login-cleared' }).catch(() => {});
   try { await focusTab(info.uiTabId); } catch (e) { /* Prepify tab closed */ }
   chrome.tabs.remove(tabId).catch(() => {});
 }
 
-async function startResearch(company, sites, uiTabId, urls = {}, match = {}) {
+// run: the Prepify page's mark for who is signed in there; every update about the job carries it back.
+async function startResearch(company, sites, uiTabId, urls = {}, match = {}, run = undefined) {
+  // another person signed in on that page since: stop what the last one was still pulling
+  for (const [id, j] of Object.entries(await getJobs())) {
+    if (!j.child && j.uiTabId === uiTabId && j.run !== run) await finishJob(id, 'cancelled');
+  }
   const running = Object.values(await getJobs())
     .filter(j => !j.child && j.uiTabId === uiTabId && (j.company || '').toLowerCase() === (company || '').toLowerCase())
     .map(j => j.site);
   for (const site of sites) {
     if (running.includes(site)) continue;        // already being pulled for this tab: never two jobs for one site
-    if (API_SOURCES[site]) { runApiSource(site, company, uiTabId); continue; }
+    if (API_SOURCES[site]) { runApiSource(site, company, uiTabId, run); continue; }
     if (!START_URL[site]) continue;
     // Prepify may already know the company's page on this site (from the site's own index)
     const located = urls && onSite(site, urls[site]) ? urls[site] : null;
-    const job = { site, company, uiTabId, hops: 0, read: 0, pending: 0, total: 0, acc: null, started: Date.now(),
+    const job = { site, company, uiTabId, run, hops: 0, read: 0, pending: 0, total: 0, acc: null, started: Date.now(),
                   located: !!located, match: Array.isArray(match && match[site]) ? match[site].slice(0, 4) : [] };
     notifyUi(job, 'working');
     // all sites start together; none waits for another
@@ -276,8 +281,8 @@ async function startResearch(company, sites, uiTabId, urls = {}, match = {}) {
   }
 }
 
-async function runApiSource(site, company, uiTabId) {
-  const job = { site, company, uiTabId };
+async function runApiSource(site, company, uiTabId, run) {
+  const job = { site, company, uiTabId, run };
   notifyUi(job, 'working', { step: 'searching ' + site });
   try {
     const payload = await API_SOURCES[site](company, (step) => notifyUi(job, 'working', { step }));
@@ -304,12 +309,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'research:start') {
-    startResearch(msg.company, msg.sites || [...Object.keys(START_URL), ...Object.keys(API_SOURCES)], tabId, msg.urls, msg.match);
+    startResearch(msg.company, msg.sites || [...Object.keys(START_URL), ...Object.keys(API_SOURCES)], tabId, msg.urls, msg.match, msg.run);
     return false;
   }
 
   if (msg.type === 'login:open') {               // from Prepify: show me the sign-in page
-    openLogin(msg.site, msg.company, tabId);
+    openLogin(msg.site, msg.company, tabId, msg.run);
     return false;
   }
 
@@ -396,7 +401,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const info = await forgetLoginTab(tabId);
   if (info) {
-    chrome.tabs.sendMessage(info.uiTabId, { type: 'research:update', site: info.site, company: info.company, status: 'login-closed' }).catch(() => {});
+    chrome.tabs.sendMessage(info.uiTabId, { type: 'research:update', run: info.run, site: info.site, company: info.company, status: 'login-closed' }).catch(() => {});
   }
   const job = (await getJobs())[tabId];
   if (!job) return;
