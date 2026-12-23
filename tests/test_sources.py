@@ -78,8 +78,8 @@ def test_a_redirect_into_the_private_network_is_refused(monkeypatch):
     class R:
         is_redirect = True
         headers = {'location': 'http://169.254.169.254/latest/meta-data/'}
-    monkeypatch.setattr(prepify, '_check_public', lambda u: (_ for _ in ()).throw(prepify.UnsafeURL('private')) if '169.254' in u else None)
-    monkeypatch.setattr(requests, 'get', lambda *a, **k: R())
+    monkeypatch.setattr(prepify, '_check_public', lambda u: (_ for _ in ()).throw(prepify.UnsafeURL('private')) if '169.254' in u else '192.0.2.1')
+    monkeypatch.setattr(requests.Session, 'get', lambda *a, **k: R())
     with pytest.raises(prepify.UnsafeURL):
         prepify._public_get('https://careers.example.com/', timeout=5)
 

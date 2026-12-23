@@ -12,6 +12,7 @@ from skills import CATEGORY_ORDER, find_skills, public, skill  # noqa: F401
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_CHARS = 60000
+MAX_XML = 20 * 1024 * 1024       # a Word file's text once unzipped; a small file can unpack to gigabytes
 
 
 # ---------- getting text out of an upload ----------
@@ -68,13 +69,17 @@ def text_from_upload(filename, data):
     if name.endswith('.docx') or data[:2] == b'PK':
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
-                xml = z.read('word/document.xml').decode('utf-8', 'ignore')
+                with z.open('word/document.xml') as f:
+                    raw = f.read(MAX_XML + 1)
+                if len(raw) > MAX_XML:
+                    raise JDError('too big')
+                xml = raw.decode('utf-8', 'ignore')
         except Exception:
             raise JDError("That Word file couldn't be read. Save it as .docx or paste the text instead.")
         xml = re.sub(r'</w:p>', '\n', xml)
         xml = re.sub(r'<w:tab/>', '\t', xml)
         xml = re.sub(r'<w:br/>', '\n', xml)
-        text = re.sub(r'<[^>]+>', '', xml)
+        text = re.sub(r'<[^<>]+>', '', xml)
         return (text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
                 .replace('&quot;', '"').replace('&apos;', "'"))
     if name.endswith('.doc'):
@@ -412,6 +417,9 @@ def analyze(text, resume_text=None):
     text = (text or '')[:MAX_CHARS]
     if len(text.strip()) < 80:
         raise JDError('That job description is too short to analyse. Paste the full text.')
+    chars = len(text)
+    # runs of blanks add nothing, and thousands of them make the patterns below very slow
+    text = re.sub(r'\n\s*\n', '\n\n', re.sub(r'[^\S\n]+', ' ', text.replace('\r\n', '\n').replace('\r', '\n')))
     lines = _lines(text)
     sections = split_sections(text)
     title = _title(lines, text)
@@ -460,7 +468,7 @@ def analyze(text, resume_text=None):
         'rounds': _rounds(family, seniority, exp, tech_names, text),
         'ask': _questions_to_ask(title, family, tech_names, facts, responsibilities),
         'keywords': keywords_for(skills_out),
-        'chars': len(text),
+        'chars': chars,
     }
     if resume_text and resume_text.strip():
         result['resume'] = compare_resume(skills_out, resume_text[:MAX_CHARS])
