@@ -144,6 +144,19 @@ def test_job_description(n):
     assert jd_misses(n) == []
 
 
+def test_a_jd_pasted_as_one_long_line():
+    one = ('Job Title: Backend Engineer. Company: Acme Labs Pvt. Ltd. We build payment tools for small shops across India. '
+           'Key Responsibilities: Build REST APIs in Java. Work with Sr. Engineers on design. '
+           'Requirements: 2+ years of experience in Java and SQL. Good communication. '
+           'Nice to have: Kafka and Docker. Benefits: Health cover and meals.')
+    a = jd.analyze(one)
+    levels = {s['name']: s['level'] for s in a['skills']}
+    assert a['title'] == 'Backend Engineer' and a['company'] == 'Acme Labs Pvt. Ltd'
+    assert levels['Java'] == levels['SQL'] == 'required'
+    assert levels['Messaging (Kafka, RabbitMQ)'] == levels['Docker'] == 'preferred'
+    assert 'Work with Sr. Engineers on design.' in a['responsibilities']
+
+
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     misses = [m for row in QUERIES for m in query_misses(row)]

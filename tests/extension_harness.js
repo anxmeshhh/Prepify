@@ -23,7 +23,7 @@ function browser() {
       remove: async (id) => { if (!b.tabs.delete(id)) throw new Error('no tab'); setImmediate(() => b.on.removed(id)); },
       get: async (id) => { if (!b.tabs.has(id)) throw new Error('no tab'); return b.tabs.get(id); },
       move: async () => {}, query: async () => [{ id: 1 }],
-      sendMessage: async (id, m) => { (m.type === 'capture' ? b.captures : b.updates).push(copy(m)); },
+      sendMessage: async (id, m) => { (m.type === 'capture' ? b.captures : b.updates).push(copy(m)); return m.type === 'capture' ? b.answer : undefined; },
       onRemoved: listener('removed')
     },
     windows: { update: async () => {} },
@@ -68,6 +68,16 @@ async function page(address, links, company, job = {}) {
 const GD = 'https://www.glassdoor.co.in';
 
 const cases = {
+  async 'the save button is told what Prepify did with the page'() {
+    const b = browser();
+    const save = async () => { let r; b.on.message({ type: 'capture', payload }, { tab: { id: 9 } }, (x) => { r = x; }); await idle(); return r; };
+    b.answer = { ok: false, error: 'Sign in to Prepify first' };
+    assert.deepStrictEqual(copy(await save()), b.answer);
+    b.answer = { ok: true };
+    assert.strictEqual((await save()).ok, true);
+    b.answer = undefined;                      // an old Prepify tab that never answers
+    assert.strictEqual((await save()).ok, false);
+  },
   async 'timeout after the worker was suspended'() {
     const b = browser();
     const tab = await b.start('GeeksforGeeks');

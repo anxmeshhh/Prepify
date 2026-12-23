@@ -387,7 +387,7 @@
       } else if (!resp.ok) {
         showToast('Prepify: ' + resp.error);
       } else {
-        showToast(`Sent ${experiences.length} experiences, ${questions.length} questions and ${reviews.length} reviews to Prepify`);
+        showToast(`Saved ${experiences.length} experiences, ${questions.length} questions and ${reviews.length} reviews to Prepify`);
       }
     });
   });

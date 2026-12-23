@@ -3,8 +3,8 @@
 Stateless by design: there is no database. The server only
   * understands search queries (company, role, what the user wants), and
   * handles optional "Sign in with Google" for the Prepify session.
-Everything pulled from Glassdoor / AmbitionBox lives only in the user's browser tab
-(sessionStorage) and disappears when the tab is closed.
+Everything pulled from Glassdoor / AmbitionBox lives only in the user's own browser
+(static/store.js) until they delete it or sign out.
 """
 import os
 import re

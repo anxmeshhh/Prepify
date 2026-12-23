@@ -649,9 +649,10 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (m.type === 'capture') {                       // "Save to Prepify" pressed on a site page
-    if (!signedIn()) return;
-    addCapture(m.payload, lastData && companyName(lastData));
-    rerender();
+    const company = m.payload.company_name || (lastData && companyName(lastData));
+    const error = !signedIn() ? 'Sign in to Prepify first, then save again' : !company ? 'Search the company in Prepify first, then save again' : '';
+    if (!error) { addCapture(m.payload, company); rerender(); }
+    window.postMessage({ source: 'prepify-page', type: 'capture:result', id: m.id, ok: !error, error }, location.origin);
     return;
   }
   if (m.type !== 'research:update' || !signedIn()) return;
