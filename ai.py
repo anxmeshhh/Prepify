@@ -42,9 +42,13 @@ FAST_MODEL = os.environ.get('PREPIFY_AI_FAST_MODEL', '').strip() or 'openai/gpt-
 # Screens text for prompt injection before it reaches MODEL; set PREPIFY_AI_GUARD_MODEL= (empty) to turn off.
 GUARD_MODEL = os.environ.get('PREPIFY_AI_GUARD_MODEL', 'meta-llama/llama-prompt-guard-2-22m').strip()
 GUARD_THRESHOLD = 0.8        # Prompt Guard's probability that a piece of text is an attack
-DAILY_LIMIT = int(os.environ.get('PREPIFY_AI_DAILY_LIMIT', '150') or 150)     # requests per user per day
+DAILY_LIMIT = int(os.environ.get('PREPIFY_AI_DAILY_LIMIT', '60') or 60)     # requests per user per day
 # Groq's free tier allows 8,000 tokens a minute for gpt-oss-120b, counting the input and the reply allowance.
 TOKENS_PER_MINUTE = int(os.environ.get('PREPIFY_AI_TPM', '8000') or 8000)
+# It also allows each model (Prompt Guard included) 10 requests a minute and 100 a day; Prepify stays just below.
+REQUESTS_PER_MINUTE = int(os.environ.get('PREPIFY_AI_RPM', '9') or 9)
+REQUESTS_PER_DAY = int(os.environ.get('PREPIFY_AI_RPD', '95') or 95)
+MAX_WAIT = 30                # seconds one request may wait for a per-minute limit before saying so instead
 
 MAX_QUESTIONS = 40           # per tidy call, to stay inside the per-minute limit; the browser sends batches
 MAX_KNOWN = 60
@@ -61,6 +65,14 @@ class AIUnavailable(AIError):
 
 class AILimit(AIError):
     status = 429
+
+
+class AISpent(AIError):
+    """The call failed after Groq may have done the work: its worst case is charged to the ledger."""
+
+
+class AIBadReply(AISpent):
+    """The model slipped out of the reply format."""
 
 
 class AIBlocked(AIError):
@@ -115,6 +127,7 @@ def pool_of(model):
 
 _lock = threading.Lock()
 _ledger = {}
+_minute = {}                      # model -> times of its requests in the last minute
 _ctx = threading.local()          # the user and kind of work for the call being made on this thread
 
 
@@ -149,6 +162,7 @@ def _today():
             p.setdefault('tokens', 0)
             p.setdefault('exhausted', False)
             p['reserved'] = 0
+        _ledger.setdefault('calls', {})            # model -> HTTP requests sent today, retries included
         for u in _ledger['users'].values():
             for pool in ('main', 'fast'):
                 up = u.setdefault('pools', {}).setdefault(pool, {'tokens': 0})
@@ -157,7 +171,7 @@ def _today():
 
 
 def _save():
-    data = {'day': _ledger['day'],
+    data = {'day': _ledger['day'], 'calls': _ledger['calls'],
             'pools': {k: {'tokens': v['tokens'], 'exhausted': v['exhausted']} for k, v in _ledger['pools'].items()},
             'users': {k: {'requests': u['requests'], 'pools': {pk: {'tokens': pv['tokens']} for pk, pv in u['pools'].items()}}
                       for k, u in _ledger['users'].items()}}
@@ -214,6 +228,8 @@ def begin(email, background=False, pool='main'):
         u = _user(led, email)
         server_left, user_left = _left(led, pool, u)
         what = 'question tidying' if pool == 'fast' else 'AI'
+        if led['calls'].get(FAST_MODEL if pool == 'fast' else MODEL, 0) >= REQUESTS_PER_DAY:
+            raise AILimit(f"Today's {what} requests on this Groq key are used up. They're back tomorrow; everything else keeps working.")
         if server_left < 1500:
             raise AILimit(f"Today's {what} budget for Prepify is used up. It's back tomorrow; everything else keeps working.")
         if user_left < 1500:
@@ -276,6 +292,29 @@ def _mark_exhausted(pool='main'):
         _save()
 
 
+def _take_request(model):
+    """Count one HTTP request to a model, or return the seconds to wait when this minute is full."""
+    with _lock:
+        calls = _today()['calls']
+        if calls.get(model, 0) >= REQUESTS_PER_DAY:
+            raise AILimit("Today's AI requests on this Groq key are used up. They're back tomorrow; everything else keeps working.")
+        now = time.time()
+        recent = _minute[model] = [t for t in _minute.get(model, []) if now - t < 60]
+        if len(recent) >= REQUESTS_PER_MINUTE:
+            return 60.5 - (now - recent[-REQUESTS_PER_MINUTE])
+        recent.append(now)
+        calls[model] = calls.get(model, 0) + 1
+        _save()
+    return 0
+
+
+def _no_more_requests(model):
+    """Groq says this model's day is over: don't ask again until tomorrow."""
+    with _lock:
+        _today()['calls'][model] = REQUESTS_PER_DAY
+        _save()
+
+
 def status(user):
     on = available()
     out = {'available': on, 'provider': PROVIDER, 'model': MODEL if on else None,
@@ -296,26 +335,41 @@ def _post(body, timeout=120):
     if not available():
         raise AIUnavailable('AI assist is not set up on this server (GROQ_API_KEY is missing from .env).')
     headers = {'Authorization': 'Bearer ' + _key(), 'Content-Type': 'application/json'}
+    waited = 0
+
+    def pause(seconds):
+        nonlocal waited
+        if waited + seconds > MAX_WAIT:
+            raise AILimit(f'The AI is at its per-minute limit. Try again in about {int(seconds) + 1} seconds.')
+        waited += seconds
+        time.sleep(seconds)
     for attempt in range(4):
+        while True:
+            full = _take_request(body.get('model'))
+            if not full:
+                break
+            pause(full)
         try:
             r = requests.post(API_URL, headers=headers, json=body, timeout=timeout)
-        except requests.RequestException:
+        except requests.ConnectionError:
             raise AIError("Couldn't reach the AI service. Check the internet connection.")
+        except requests.RequestException:            # sent, but no answer in time
+            raise AISpent('The AI service took too long to answer. Try again.')
         if r.status_code == 429 and attempt < 3:
             message = _error_message(r)
             if re.search(r'per day|\bTPD\b|\bRPD\b', message):
                 if body.get('model') in (MODEL, FAST_MODEL):   # Prompt Guard's own daily limit doesn't stop either pool
                     _mark_exhausted(pool_of(body.get('model')))
+                _no_more_requests(body.get('model'))
                 raise AILimit('The daily AI allowance on this Groq key is used up. AI assist is back tomorrow.')
-            wait = _retry_after(r)
-            if wait <= 30:
-                time.sleep(wait)
-                continue
-        if r.ok:
-            return r.json()
-        message = _error_message(r)
-        if 'json_validate_failed' in message and attempt < 2:      # the model slipped out of the format: once more
+            pause(_retry_after(r))
             continue
+        if r.ok:
+            try:
+                return r.json()
+            except ValueError:
+                raise AISpent("The AI reply couldn't be read. Try again.")
+        message = _error_message(r)
         if r.status_code == 401:
             raise AIUnavailable('The AI key was rejected. Check GROQ_API_KEY in .env.')
         if r.status_code == 404 or 'model_not_found' in message:
@@ -323,9 +377,9 @@ def _post(body, timeout=120):
         if r.status_code == 413 or 'too large' in message.lower():
             raise AIError('That is too much text for the AI in one go. Try a shorter job description.')
         if r.status_code == 429:
-            raise AIError('The AI service is busy right now. Try again in a minute.')
+            raise AILimit('The AI service is busy right now. Try again in a minute.')
         if 'json_validate_failed' in message or 'failed to generate' in message.lower():
-            raise AIError("The AI reply didn't come back in the expected format. Try again.")
+            raise AIBadReply("The AI reply didn't come back in the expected format. Try again.")
         if r.status_code >= 500:
             raise AIError(f'The AI service had a problem ({r.status_code}). Try again shortly.')
         raise AIError(f'The AI service rejected the request: {message}'[:300])
@@ -373,13 +427,19 @@ def _call(system, content, schema, effort='low', max_tokens=6000, model=None):
     }
     worst = _tokens(prompt) + reply + 100
     pool = pool_of(body['model'])
-    email = _reserve(worst, pool)
-    used = 0
-    try:
-        data = _post(body)
-        used = int((data.get('usage') or {}).get('total_tokens') or worst)
-    finally:
-        _settle(email, worst, used, pool)
+    for attempt in range(2):
+        email = _reserve(worst, pool)
+        used = 0
+        try:
+            data = _post(body)
+            used = int((data.get('usage') or {}).get('total_tokens') or worst)
+            break
+        except AISpent as e:
+            used = worst
+            if attempt or not isinstance(e, AIBadReply):      # a reply out of format is asked for once more
+                raise
+        finally:
+            _settle(email, worst, used, pool)
     choice = (data.get('choices') or [{}])[0]
     if choice.get('finish_reason') == 'length':
         raise AIError('The AI reply was too long and got cut off. Try with less text.')
@@ -413,18 +473,67 @@ def _guard_score(text):
     try:
         return float(((data.get('choices') or [{}])[0].get('message') or {}).get('content') or 0)
     except (TypeError, ValueError):
-        return 0.0
+        raise AIError("The safety check's reply couldn't be read.")
+
+
+_verdicts = {}               # hash of a piece of text -> was it flagged? Text already screened costs no request
+
+
+def _vkey(piece):
+    return hashlib.sha256(piece.encode('utf-8', 'replace')).digest()
+
+
+def _remember_verdict(pieces, bad):
+    if len(_verdicts) > 20000:
+        _verdicts.clear()
+    for _, piece in pieces:
+        _verdicts[_vkey(piece)] = bad
+
+
+def _screen_group(g, flagged, suspect=False):
+    """Screen [(index, piece)] in one request; a flagged group is halved until the flagged pieces are found.
+    suspect: the caller knows the text is in here, so only its halves need checking. True when flagged."""
+    if not suspect or len(g) == 1:
+        if _guard_score('\n'.join(p for _, p in g)) < GUARD_THRESHOLD:
+            _remember_verdict(g, False)
+            return False
+        if len(g) == 1:
+            _remember_verdict(g, True)
+            flagged.add(g[0][0])
+            return True
+    mid = len(g) // 2
+    first = _screen_group(g[:mid], flagged)
+    _screen_group(g[mid:], flagged, suspect=not first)
+    return True
+
+
+def _check_guard_room(needed):
+    """Refuse before spending anything when Prompt Guard's requests for today can't cover this text."""
+    with _lock:
+        left = REQUESTS_PER_DAY - _today()['calls'].get(GUARD_MODEL, 0)
+    if getattr(_ctx, 'email', None) and getattr(_ctx, 'background', False) and left - needed < BACKGROUND_FLOOR * REQUESTS_PER_DAY:
+        raise AILimit("Paused to save today's AI safety checks for the things you ask for.")
+    if left < needed:
+        raise AILimit("Today's allowance for the AI safety check is used up, so this wasn't sent to the AI. "
+                      "It's back tomorrow; everything else keeps working.")
 
 
 def screen(texts):
-    """Indexes of texts that look like attempts to instruct the AI. Short texts are screened together and a
-    flagged group is re-checked one by one. If the guard itself can't be reached, nothing is flagged."""
+    """Indexes of texts that look like attempts to instruct the AI. Short texts are screened together, and text
+    screened before isn't sent again. When the guard is out of requests this raises AILimit, so nothing goes to
+    the AI unscreened; if the guard itself has a problem, nothing more is flagged."""
     if not GUARD_MODEL or not texts:
         return set()
+    flagged = set()
     groups, cur, size = [], [], 0
     for i, t in enumerate(texts):
         for start in range(0, max(len(t), 1), GUARD_CHARS):        # long texts in pieces
             piece = t[start:start + GUARD_CHARS]
+            seen = _verdicts.get(_vkey(piece))
+            if seen is not None:
+                if seen:
+                    flagged.add(i)
+                continue
             if cur and size + len(piece) + 1 > GUARD_CHARS:
                 groups.append(cur)
                 cur, size = [], 0
@@ -432,18 +541,12 @@ def screen(texts):
             size += len(piece) + 1
     if cur:
         groups.append(cur)
-    flagged = set()
+    if groups:
+        _check_guard_room(len(groups))
     try:
         for g in groups:
-            if _guard_score('\n'.join(p for _, p in g)) < GUARD_THRESHOLD:
-                continue
-            if len({i for i, _ in g}) == 1:
-                flagged.add(g[0][0])
-                continue
-            for i, piece in g:
-                if i not in flagged and _guard_score(piece) >= GUARD_THRESHOLD:
-                    flagged.add(i)
-    except AIUnavailable:
+            _screen_group(g, flagged)
+    except (AIUnavailable, AILimit):
         raise
     except AIError:
         return flagged                    # guard unavailable: the main model's instructions still apply
@@ -756,15 +859,19 @@ def read_jd(text, resume_text=None):
     text = (text or '')[:MAX_JD_CHARS]
     if len(text.strip()) < 80:
         raise jd_reader.JDError('That job description is too short to analyse. Paste the full text.')
-    if screen([text]):
-        raise AIBlocked("Parts of this job description look like instructions aimed at an AI, so it wasn't sent "
-                        "to the AI.")
     lexicon = ', '.join(s['name'] for s in SKILLS)
-    a, model = _call(JD_SYSTEM.replace('{lexicon}', lexicon), 'Job description:\n\n' + text, JD_SCHEMA,
-                     effort='medium' if len(text) < 6000 else 'low', max_tokens=6000)
+
+    def read():
+        if screen([text]):
+            raise AIBlocked("Parts of this job description look like instructions aimed at an AI, so it wasn't sent "
+                            "to the AI.")
+        return list(_call(JD_SYSTEM.replace('{lexicon}', lexicon), 'Job description:\n\n' + text, JD_SCHEMA,
+                          effort='medium' if len(text) < 6000 else 'low', max_tokens=6000))
+    (a, model), fresh = once('jd', {'text': text}, read)      # the same JD again is not paid for again
     if not a.get('is_job_description', True) and not a.get('skills'):
         raise jd_reader.JDError("That doesn't look like a job description. Check the text and try again.")
     result = _jd_from_ai(a, len(text))
+    result['fresh'] = fresh
     # anything the AI left empty comes from the standard reading of the same text
     base = jd_reader.analyze(text)
     for k in ('title', 'company', 'experience', 'seniority', 'responsibilities', 'requirements', 'preferred',
@@ -1055,8 +1162,8 @@ def company_brief(company, role, experiences, questions):
     if not lines and not qlines:
         raise AIError('There is nothing pulled for this company yet to write a brief from.')
     flagged = screen(lines + qlines)
+    qlines = [t for i, t in enumerate(qlines, len(lines)) if i not in flagged]      # before lines gets shorter
     lines = [t for i, t in enumerate(lines) if i not in flagged]
-    qlines = [t for i, t in enumerate(qlines) if i + len(lines) not in flagged]
     content = (f'Company: {company}\nRole searched: {role or "any"}\n\nExperiences ({len(lines)}):\n\n' + '\n\n'.join(lines)
                + f'\n\nQuestions reported ({len(qlines)}):\n' + '\n'.join(qlines))
     a, model = _call(BRIEF_SYSTEM, content, BRIEF_SCHEMA, effort='low', max_tokens=2500)
@@ -1323,8 +1430,8 @@ def ask_results(company, question, experiences, questions):
     if not lines and not qlines:
         raise AIError('Nothing pulled matches that question yet. Pull more sources, or ask about something else.')
     flagged = screen(lines + qlines)
+    qlines = [t for i, t in enumerate(qlines, len(lines)) if i not in flagged]      # before lines gets shorter
     lines = [t for i, t in enumerate(lines) if i not in flagged]
-    qlines = [t for i, t in enumerate(qlines) if i + len(lines) not in flagged]
     content = (f'Company: {_cut(company, 80)}\nCandidate question: {question}\n\nExperiences ({len(lines)}):\n\n'
                + '\n\n'.join(lines) + f'\n\nQuestions reported ({len(qlines)}):\n' + '\n'.join(qlines))
     a, model = _call(ASK_SYSTEM, content, ASK_SCHEMA, effort='low', max_tokens=1200)

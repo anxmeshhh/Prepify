@@ -88,6 +88,10 @@ def _index(site):
             if hit:                        # keep using yesterday's index rather than failing
                 return hit[1]
             raise IndexError_(f"{site}'s index couldn't be read ({type(e).__name__}).")
+        if not data:                       # a changed or half-served sitemap, not a site with no companies
+            if hit:
+                return hit[1]
+            raise IndexError_(f"{site}'s index came back empty.")
         _cache[site] = (time.time(), data)
         return data
 
@@ -123,7 +127,7 @@ def _matches(key, names):
 
 
 def locate(site, company):
-    """{'covered': True, 'url': ..., 'match': [words], 'count': n} or {'covered': False, 'message': ...}."""
+    """{'covered': True, 'url': ..., 'match': [the site's own names for the company], 'count': n} or {'covered': False, 'message': ...}."""
     if site not in SITES:
         raise ValueError(site)
     names = _names(company)
@@ -134,7 +138,7 @@ def locate(site, company):
             return {'covered': False, 'message': f'Code360 has no interview experiences for {company}.'}
         slug, n = found[0]
         return {'covered': True, 'url': f'https://www.naukri.com/code360/interview-experiences/{slug}',
-                'match': slug.split('-')[:2], 'count': n}
+                'match': [slug], 'count': n}
     found = sorted(((k, d) for k, d in data.items() if d['interview'] and _matches(k, names)),
                    key=lambda kv: -len(kv[1]['interview']))
     if not found:
