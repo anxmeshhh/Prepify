@@ -12,6 +12,7 @@ import secrets
 import sys
 
 from flask import Flask, jsonify, render_template, request, session
+from werkzeug.exceptions import HTTPException
 
 # Where the app's files are (inside the bundle when packaged with PyInstaller), and where the user's
 # own settings live (next to Prepify.exe when packaged, next to app.py otherwise).
@@ -75,6 +76,16 @@ def _limited(bucket, per, seconds):
         for k in [k for k, v in _hits.items() if now - v[-1] > 3600]:
             _hits.pop(k, None)
     return len(recent) > per
+
+
+@app.errorhandler(HTTPException)
+def api_error(e):
+    """The page shows the "error" text of an API reply, so API errors are never HTML."""
+    if not request.path.startswith('/api/'):
+        return e
+    message = {413: 'Those files are too big together (12 MB at most). Paste the text instead.',
+               500: 'Something went wrong inside Prepify. Try again.'}.get(e.code, e.description)
+    return jsonify({'error': message}), e.code
 
 
 @app.route('/healthz')
@@ -203,6 +214,8 @@ def analyse_jd():
             except Exception:
                 ai.refund(user['email'])
                 raise
+            if not analysis.pop('fresh'):        # read before: nothing was paid for
+                ai.refund(user['email'])
             ai.end()
             return jsonify({'analysis': analysis, 'text': text if jd_file else None,
                             'resume_text': resume_text if rf and rf.filename else None, 'ai': ai.status(user)})
@@ -647,15 +660,17 @@ def official_source():
         return jsonify({'error': 'no official page known', 'needs_url': True, 'reason': 'unknown'}), 404
     from urllib.parse import urlsplit
     for u in starts:
-        if urlsplit(u).scheme not in ('http', 'https') or not urlsplit(u).netloc:
-            return jsonify({'error': 'that is not a web address'}), 400
         try:
+            if urlsplit(u).scheme not in ('http', 'https') or not urlsplit(u).netloc:
+                raise ValueError(u)
             _check_public(u)
         except Unreachable as e:
             return jsonify({'error': f"Couldn't reach {e}. Check the internet connection (or turn off a VPN) and retry.",
                             'reason': 'unreachable', 'tried': u}), 502
         except UnsafeURL as e:
             return jsonify({'error': f"Prepify can't read that link: {e}.", 'needs_url': True, 'reason': 'unsafe'}), 400
+        except ValueError:                       # a bad port, an unclosed [, an empty or over-long name
+            return jsonify({'error': 'That is not a web address Prepify can open.', 'needs_url': True, 'reason': 'unsafe'}), 400
 
     pages, seen, queue = [], set(), list(starts)
     blocked = fetched = 0
