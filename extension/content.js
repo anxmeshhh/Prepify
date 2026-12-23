@@ -317,6 +317,36 @@
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const slug = (t) => t.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+  // ---------- does a link or title name this company? ----------
+  // First words that many different companies share: "Tech" alone is not Tech Mahindra, nor "Morgan" Morgan Stanley.
+  const SHARED_FIRST = new Set(('tata tech bank morgan american deutsche texas general united national global first new the ' +
+    'data standard royal indian hindustan reliance state aditya bharat bajaj adani mahindra hdfc icici axis media ' +
+    'digital physics landt').split(' '));
+  // The names to look for, best first: the full name without its legal suffix, then its first word if that is telling.
+  function companyNames(company) {
+    const full = slug(company).replace(/-(pvt|private|ltd|limited|inc|corp|corporation|company|co|llc|llp|plc)(?=-|$)/g, '');
+    const first = full.split('-')[0];
+    return [...new Set(SHARED_FIRST.has(first) ? [full] : [full, first])].filter(Boolean);
+  }
+  // Which of the names a text or address mentions (0 = the best one), or -1. Whole words only, so "Meta" isn't
+  // found in "metaminds"; dashes don't matter ("J.P. Morgan" is JPMorgan), and "HCLTech" counts as HCL.
+  function namedAs(text, names) {
+    const t = slug(text);
+    return names.findIndex(n => new RegExp(`(^|-)${[...n.replace(/-/g, '')].join('-?')}(tech)?(-|$)`).test(t));
+  }
+  // The same for a company address on Glassdoor, AmbitionBox or Indeed, which may spell out initials
+  // (Tata-Consultancy-Services for TCS). Returns the best link naming the company, or undefined.
+  function bestCompanyLink(links, company) {
+    const names = companyNames(company);
+    const short = /^[a-z]{3,5}$/.test(slug(company)) ? slug(company) : null;
+    const rank = (h) => {
+      const path = h.replace(/^https?:\/\/[^/]+/, '');
+      const n = namedAs(path, names);
+      return n >= 0 ? n : short && slug(path).split('-').map(w => w[0]).join('').includes(short) ? names.length : -1;
+    };
+    return links.map(h => [rank(h), h]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).map(x => x[1])[0];
+  }
+
   function isInterviewPage() {
     if (SOURCE === 'Glassdoor') return /\/Interview\//i.test(location.pathname);
     if (SOURCE === 'AmbitionBox') return /\/interviews\//i.test(location.pathname);
@@ -393,33 +423,26 @@
 
   // From a search or company page, find the company's interview page.
   function findInterviewUrl(company) {
-    const links = [...document.querySelectorAll('a[href]')].map(a => a.href);
-    const want = slug(company).split('-')[0];
+    // without the query: a search page's own links all carry the company there (?keyword=Target)
+    const links = [...document.querySelectorAll('a[href]')].map(a => a.href.split(/[?#]/)[0]);
+    const best = (re) => bestCompanyLink(links.filter(h => re.test(h)), company);
     if (SOURCE === 'Glassdoor') {
-      const direct = links.find(h => /\/Interview\/.+-Interview-Questions-E\d+/i.test(h));
+      const direct = best(/\/Interview\/.+-Interview-Questions-E\d+/i);
       if (direct) return direct;
-      for (const h of links) {
-        const m = h.match(/(?:EI_IE|-E)(\d+)[.\d,]*\.htm/i);
-        if (m && h.toLowerCase().includes(want)) {
-          return `${location.origin}/Interview/${slug(company)}-Interview-Questions-E${m[1]}.htm`;
-        }
-      }
+      const page = best(/(?:EI_IE|-E)\d+[.\d,]*\.htm/i);
+      if (page) return `${location.origin}/Interview/${slug(company)}-Interview-Questions-E${page.match(/(?:EI_IE|-E)(\d+)[.\d,]*\.htm/i)[1]}.htm`;
     } else if (SOURCE === 'AmbitionBox') {
-      const direct = links.find(h => /\/interviews\/[^/?#]+-interview-questions/i.test(h) && h.toLowerCase().includes(want));
+      const direct = best(/\/interviews\/[^/]+-interview-questions/i);
       if (direct) return direct;
-      for (const h of links) {
-        const m = h.match(/\/(?:overview|reviews|salaries)\/([a-z0-9-]+?)-(?:overview|reviews|salaries)\b/i);
-        if (m && m[1].includes(want)) return `${location.origin}/interviews/${m[1]}-interview-questions`;
-      }
+      const re = /\/(?:overview|reviews|salaries)\/([a-z0-9-]+?)-(?:overview|reviews|salaries)\b/i;
+      const page = best(re);
       // last resort: AmbitionBox slugs usually match the company name
-      return `${location.origin}/interviews/${slug(company)}-interview-questions`;
+      return `${location.origin}/interviews/${page ? page.match(re)[1] : slug(company)}-interview-questions`;
     } else if (SOURCE === 'Indeed') {
-      const direct = links.find(h => /\/cmp\/[^/?#]+\/interviews/i.test(h) && h.toLowerCase().includes(want));
+      const direct = best(/\/cmp\/[^/]+\/interviews/i);
       if (direct) return direct;
-      for (const h of links) {
-        const m = h.match(/\/cmp\/([^/?#]+)/i);
-        if (m && m[1].toLowerCase().includes(want)) return `${location.origin}/cmp/${m[1]}/interviews`;
-      }
+      const page = best(/\/cmp\/[^/]+/i);
+      if (page) return `${location.origin}/cmp/${page.match(/\/cmp\/([^/]+)/i)[1]}/interviews`;
     }
     return null;
   }
@@ -430,20 +453,20 @@
     const words = company.replace(/[^A-Za-z0-9 &]/g, ' ').split(/\s+/).filter(Boolean)
       .map(w => w.length <= 4 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
     const full = words.join('-');
-    const first = words[0];
+    const first = SHARED_FIRST.has(slug(words[0] || '')) ? null : words[0];     // /cmp/Tech is another company
     return [...new Set([full, first].filter(Boolean))].map(slg => `${location.origin}/cmp/${slg}/interviews`);
   }
 
   // ---------- Reddit (old.reddit.com) ----------
   function redditThreadLinks(company) {
-    const want = slug(company).split('-')[0];
+    const names = companyNames(company);
     const seen = new Set();
     return [...document.querySelectorAll('a.search-title, a.title, a[data-event-action="title"]')]
       .filter(a => {
         const h = a.href.split('?')[0];
         const t = (a.textContent || '').toLowerCase();
         if (!/\/comments\//.test(h) || seen.has(h)) return false;
-        if (!t.includes(want) || !/interview|hiring|offer|round|placement|recruit|selected|rejected|onsite|\boa\b|assessment|experience/.test(t)) return false;
+        if (namedAs(t, names) < 0 || !/interview|hiring|offer|round|placement|recruit|selected|rejected|onsite|\boa\b|assessment|experience/.test(t)) return false;
         seen.add(h);
         return true;
       })
@@ -497,7 +520,7 @@
       article: () => /prepinsta\.com\/[a-z0-9-]+\/[a-z0-9-]+/i.test(location.href) && !/[?&]s=/.test(location.search),
       link: (h) => /prepinsta\.com\/[a-z0-9-]+\/[a-z0-9-]*(interview|recruitment|selection|placement|syllabus|pattern|questions)/i.test(h),
       fallback: (c) => {
-        const hub = `${location.origin}/${slug(c).split('-')[0]}/`;
+        const hub = `${location.origin}/${companyNames(c).pop()}/`;
         return location.href.split('?')[0] === hub ? null : hub;
       }
     },
@@ -505,7 +528,7 @@
       article: () => /\/code360\/interview-experiences\/[^/]+\/[^/?#]+/i.test(location.pathname),
       link: (h) => /naukri\.com\/code360\/interview-experiences\/[^/]+\/[^/?#]+/i.test(h),
       fallback: (c) => {
-        const first = slug(c).split('-')[0];
+        const first = companyNames(c).pop();
         return location.pathname.endsWith('/' + first) ? null : `${location.origin}/code360/interview-experiences/${first}`;
       }
     }
@@ -519,18 +542,22 @@
   // Article links on a search or list page that mention the company, best matches first.
   function articleLinks(company, extra = []) {
     const cfg = ARTICLE_SOURCES[SOURCE];
-    const wants = [slug(company).split('-')[0], ...extra.map(w => String(w).toLowerCase())].filter(Boolean);
+    const names = [...new Set([...extra.map(slug), ...companyNames(company)])].filter(Boolean);
+    const rank = new Map();
     const seen = new Set();
     return [...document.querySelectorAll('a[href]')]
       .filter(a => {
         const h = a.href.split('#')[0].split('?')[0];
         const text = (a.textContent + ' ' + h).toLowerCase();
         if (seen.has(h) || h === location.href.split('?')[0] || !cfg.link(h)) return false;
-        if (!wants.some(w => text.includes(w)) || !/interview|experience|question|recruit|selection|placement|round|syllabus|pattern/.test(text)) return false;
+        const n = namedAs(text, names);
+        if (n < 0 || !/interview|experience|question|recruit|selection|placement|round|syllabus|pattern/.test(text)) return false;
         seen.add(h);
+        rank.set(h, n);
         return true;
       })
-      .map(a => a.href.split('#')[0].split('?')[0]);
+      .map(a => a.href.split('#')[0].split('?')[0])
+      .sort((a, b) => rank.get(a) - rank.get(b));
   }
 
   // Question-and-answer pages (PrepInsta, GfG "interview questions"): a heading or bold line that is a
