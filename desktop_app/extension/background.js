@@ -1,6 +1,6 @@
 // Prepify Capture — background service worker.
 // Nothing is sent to any server of ours: captured experiences, questions, answers and discussions
-// are handed straight to the open Prepify tab, which keeps them only for that browser session.
+// are handed straight to the open Prepify tab, which saves them in that browser only.
 //
 // Research jobs, started from a signed-in Prepify page:
 //  * Tab sources (Glassdoor, AmbitionBox, Indeed, GeeksforGeeks): the company's pages open in a
@@ -25,11 +25,25 @@ const START_URL = {
   // old.reddit.com is plain HTML: search, then read the top threads like articles
   Reddit: (c) => `https://old.reddit.com/search?q=${encodeURIComponent(c + ' interview')}&sort=relevance&t=all`,
   LeetCode: (c) => `https://leetcode.com/discuss/interview-experience?currentPage=1&orderBy=most_relevant&query=${encodeURIComponent(c)}`,
-  // PrepInsta's search sends you to a 404; its company pages live at /<company>/ (e.g. /tcs/)
-  PrepInsta: (c) => `https://prepinsta.com/${c.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ')[0]}/`,
+  // PrepInsta's search sends you to a 404; its company pages live at /<company>/ (e.g. /goldman-sachs/).
+  // When the full name has no page, content.js tries the first word (/hcl/ for HCL Technologies).
+  PrepInsta: (c) => `https://prepinsta.com/${c.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}/`,
   Code360: (c) => `https://www.naukri.com/code360/interview-experiences/${c.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
 };
 const API_SOURCES = {};
+// Only the site's own pages are ever opened: links come from pages anyone can post on (a Reddit post can
+// link anywhere), so an address on another host is never followed.
+const SITE_HOST = {
+  Glassdoor: /(^|\.)glassdoor\.(com|co\.in)$/, AmbitionBox: /(^|\.)ambitionbox\.com$/, Indeed: /(^|\.)indeed\.com$/,
+  GeeksforGeeks: /(^|\.)geeksforgeeks\.org$/, Reddit: /^old\.reddit\.com$/, LeetCode: /^leetcode\.com$/,
+  PrepInsta: /(^|\.)prepinsta\.com$/, Code360: /^www\.naukri\.com$/
+};
+function onSite(site, url) {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) && SITE_HOST[site].test(u.hostname);
+  } catch (e) { return false; }
+}
 
 // jobs live in session storage because the worker can be suspended between page loads
 async function getJobs() {
@@ -38,18 +52,19 @@ async function getJobs() {
 async function setJobs(jobs) {
   await chrome.storage.session.set({ jobs });
 }
-// Read-modify-write of the jobs, one at a time: parallel article tabs report at the same moment.
-let jobsLock = Promise.resolve();
-function withJobs(fn) {
-  const run = jobsLock.then(async () => {
-    const jobs = await getJobs();
-    const out = await fn(jobs);
-    await setJobs(jobs);
+// Read-modify-write of the stored state, one at a time: parallel tabs report at the same moment.
+let stateLock = Promise.resolve();
+function withState(get, set, fn) {
+  const run = stateLock.then(async () => {
+    const state = await get();
+    const out = await fn(state);
+    await set(state);
     return out;
   });
-  jobsLock = run.catch(() => {});
+  stateLock = run.catch(() => {});
   return run;
 }
+const withJobs = (fn) => withState(getJobs, setJobs, fn);
 
 // ---------- lighter background tabs: no images, video or fonts in tabs Prepify opened for reading ----------
 async function lighten(tabId) {
@@ -65,40 +80,53 @@ function unlighten(tabId) {
   chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [Number(tabId)] }).catch(() => {});
 }
 
-// A background tab for reading: opened blank, lightened and registered, then sent to the page, so the
-// page's first question ("am I a research tab?") always finds its job.
-async function openReadingTab(url, job, timeoutMs, onTimeout) {
+// Sends a registered blank tab to its page. The time limit is an alarm, not a timer: Chrome suspends this
+// worker after about 30 idle seconds, and a lost timer would leave the tab and its job open for good.
+async function loadReadingTab(tabId, url, timeoutMs) {
+  await chrome.alarms.create('tab:' + tabId, { when: Date.now() + timeoutMs });
+  await lighten(tabId);
+  await chrome.tabs.update(tabId, { url });
+}
+
+chrome.alarms.onAlarm.addListener(async ({ name }) => {
+  if (!name.startsWith('tab:')) return;
+  const tabId = Number(name.slice(4));
+  const job = (await getJobs())[tabId];
+  if (job) await (job.child ? articleDone(tabId, null) : finishJob(tabId, 'timeout'));
+});
+
+// A site's background tab: opened blank and registered, then sent to the page, so the page's first
+// question ("am I a research tab?") always finds its job.
+async function openReadingTab(url, job, timeoutMs) {
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-  await lighten(tab.id);
   await withJobs(jobs => { jobs[tab.id] = job; });
-  await chrome.tabs.update(tab.id, { url });
-  setTimeout(() => onTimeout(tab.id), timeoutMs);
-  return tab.id;
+  await loadReadingTab(tab.id, url, timeoutMs);
 }
 
 // ---------- articles read in parallel: each a child tab of its site's job ----------
-const articleQueue = [];      // [{ parentId, url }] waiting for a free slot
-let openArticles = 0;
-
-function queueArticles(parentId, urls) {
-  urls.forEach(url => articleQueue.push({ parentId, url }));
-  pumpArticles();
-}
-
+// The waiting articles (job.queue) and the open ones (child jobs) both live in the stored jobs, so they
+// survive the worker being suspended and a slot can't leak however a tab ends.
 async function pumpArticles() {
-  while (openArticles < MAX_OPEN_ARTICLES && articleQueue.length) {
-    const { parentId, url } = articleQueue.shift();
-    const parent = (await getJobs())[parentId];
-    if (!parent) continue;                       // the site's job already ended
-    openArticles += 1;
-    try {
-      await openReadingTab(url, { child: true, parent: parentId, site: parent.site, company: parent.company,
-                                  uiTabId: parent.uiTabId, reading: true, located: parent.located, match: parent.match },
-                           ARTICLE_TIMEOUT_MS, (id) => articleDone(id, null));
-    } catch (e) {
-      openArticles -= 1;
-      articleDone(null, null, parentId);
-    }
+  for (;;) {
+    const next = await withJobs(async jobs => {
+      const all = Object.values(jobs);
+      if (all.filter(j => j.child).length >= MAX_OPEN_ARTICLES) return null;
+      const parentId = Object.keys(jobs).find(id => (jobs[id].queue || []).length);
+      if (!parentId) return null;
+      const parent = jobs[parentId];
+      const url = parent.queue.shift();
+      try {
+        const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+        jobs[tab.id] = { child: true, parent: Number(parentId), site: parent.site, company: parent.company,
+                         uiTabId: parent.uiTabId, reading: true, located: parent.located, match: parent.match };
+        return { tabId: tab.id, url };
+      } catch (e) {
+        return { failedFor: parentId };
+      }
+    });
+    if (!next) return;
+    if (next.failedFor) await articleDone(null, null, next.failedFor);
+    else loadReadingTab(next.tabId, next.url, ARTICLE_TIMEOUT_MS).catch(() => articleDone(next.tabId, null));
   }
 }
 
@@ -125,7 +153,6 @@ async function articleDone(childId, payload, parentIdIfNoTab = null, wall = null
   if (childId !== null) {
     unlighten(childId);
     chrome.tabs.remove(Number(childId)).catch(() => {});
-    openArticles = Math.max(0, openArticles - 1);
     pumpArticles();
   }
   if (!r || r.closed) return;
@@ -160,14 +187,14 @@ async function finishJob(tabId, status, extra = {}) {
     if (!job) return null;
     delete jobs[tabId];
     // its article tabs still open (the site timed out): close them
-    const children = Object.keys(jobs).filter(id => jobs[id].parent === Number(tabId) || jobs[id].parent === tabId);
+    const children = Object.keys(jobs).filter(id => jobs[id].parent === Number(tabId));
     children.forEach(id => delete jobs[id]);
     return { job, children };
   });
   if (!r) return;
   const { job, children } = r;
   children.forEach(id => { unlighten(id); chrome.tabs.remove(Number(id)).catch(() => {}); });
-  if (children.length) { openArticles = Math.max(0, openArticles - children.length); pumpArticles(); }
+  if (children.length) pumpArticles();
   unlighten(tabId);
   // articles already read count even if a later one failed
   if (status !== 'done' && hasContent(job.acc)) { status = 'done'; extra = { ...extra, payload: job.acc }; }
@@ -190,10 +217,11 @@ async function getLoginTabs() {
 async function setLoginTabs(t) {
   await chrome.storage.session.set({ loginTabs: t });
 }
+const withLogins = (fn) => withState(getLoginTabs, setLoginTabs, fn);
+// Forgets a sign-in tab and returns what it was for (null: it wasn't one).
+const forgetLoginTab = (tabId) => withLogins(t => { const info = t[tabId] || null; delete t[tabId]; return info; });
 async function rememberLoginTab(tabId, job, reason) {
-  const t = await getLoginTabs();
-  t[tabId] = { site: job.site, company: job.company, uiTabId: job.uiTabId, reason };
-  await setLoginTabs(t);
+  await withLogins(t => { t[tabId] = { site: job.site, company: job.company, uiTabId: job.uiTabId, reason }; });
 }
 async function placeBesideApp(tabId, uiTabId) {
   try {
@@ -213,7 +241,7 @@ async function openLogin(site, company, uiTabId) {
   const t = await getLoginTabs();
   const found = Object.entries(t).find(([, v]) => v.site === site && v.uiTabId === uiTabId);
   if (found) {
-    try { await focusTab(Number(found[0])); return; } catch (e) { delete t[found[0]]; await setLoginTabs(t); }
+    try { await focusTab(Number(found[0])); return; } catch (e) { await forgetLoginTab(found[0]); }
   }
   if (!START_URL[site]) return;
   const tab = await chrome.tabs.create({ url: START_URL[site](company), active: true });
@@ -222,11 +250,8 @@ async function openLogin(site, company, uiTabId) {
 }
 
 async function loginCleared(tabId) {
-  const t = await getLoginTabs();
-  const info = t[tabId];
+  const info = await forgetLoginTab(tabId);
   if (!info) return;
-  delete t[tabId];
-  await setLoginTabs(t);
   chrome.tabs.sendMessage(info.uiTabId, { type: 'research:update', site: info.site, company: info.company, status: 'login-cleared' }).catch(() => {});
   try { await focusTab(info.uiTabId); } catch (e) { /* Prepify tab closed */ }
   chrome.tabs.remove(tabId).catch(() => {});
@@ -241,12 +266,12 @@ async function startResearch(company, sites, uiTabId, urls = {}, match = {}) {
     if (API_SOURCES[site]) { runApiSource(site, company, uiTabId); continue; }
     if (!START_URL[site]) continue;
     // Prepify may already know the company's page on this site (from the site's own index)
-    const located = urls && typeof urls[site] === 'string' && /^https:\/\//.test(urls[site]) ? urls[site] : null;
+    const located = urls && onSite(site, urls[site]) ? urls[site] : null;
     const job = { site, company, uiTabId, hops: 0, read: 0, pending: 0, total: 0, acc: null, started: Date.now(),
                   located: !!located, match: Array.isArray(match && match[site]) ? match[site].slice(0, 4) : [] };
     notifyUi(job, 'working');
     // all sites start together; none waits for another
-    openReadingTab(located || START_URL[site](company), job, JOB_TIMEOUT_MS, (id) => finishJob(id, 'timeout'))
+    openReadingTab(located || START_URL[site](company), job, JOB_TIMEOUT_MS)
       .catch(e => notifyUi(job, 'error', { detail: String(e.message || e) }));
   }
 }
@@ -262,20 +287,19 @@ async function runApiSource(site, company, uiTabId) {
   }
 }
 
-// Hands a manual capture to every open Prepify tab. Returns how many tabs received it.
+// Hands a manual capture to every open Prepify tab. Each answers whether it kept it (bridge.js); one yes is enough.
 async function sendToApp(payload) {
   const tabs = await chrome.tabs.query({ url: APP_URLS });
-  await Promise.all(tabs.map(t => chrome.tabs.sendMessage(t.id, { type: 'capture', payload }).catch(() => {})));
-  return tabs.length;
+  if (!tabs.length) return { ok: false, error: 'Open Prepify (localhost:5000) in a tab first' };
+  const answers = await Promise.all(tabs.map(t => chrome.tabs.sendMessage(t.id, { type: 'capture', payload }).catch(() => null)));
+  return answers.find(a => a && a.ok) || answers.find(a => a && a.error) || { ok: false, error: 'Reload your Prepify tab, then try again' };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tabId = sender.tab && sender.tab.id;
 
   if (msg.type === 'capture') {               // "Save to Prepify" button on a page
-    sendToApp(msg.payload).then(n => sendResponse(n
-      ? { ok: true }
-      : { ok: false, error: 'Open Prepify (localhost:5000) in a tab first' }));
+    sendToApp(msg.payload).then(sendResponse);
     return true;
   }
 
@@ -308,7 +332,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     withJobs(jobs => {
       const job = jobs[tabId];
       if (!job || job.child) return null;
-      if (job.hops >= MAX_HOPS) return 'limit';
+      if (job.hops >= MAX_HOPS || !onSite(job.site, msg.url)) return 'limit';
       job.hops += 1;
       return { ...job };
     }).then(async job => {
@@ -323,20 +347,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   // a search page found several articles: read them all at once, each in its own background tab
   if (msg.type === 'research:queue') {
-    const urls = [...new Set(msg.urls || [])].slice(0, MAX_ARTICLES);
+    let urls = [];
     withJobs(jobs => {
       const job = jobs[tabId];
       if (!job || job.child) return null;
+      urls = [...new Set(msg.urls || [])].filter(u => onSite(job.site, u)).slice(0, MAX_ARTICLES);
       job.acc = job.acc || emptyPayload(job);
       job.pending = urls.length;
       job.total = urls.length;
       job.read = 0;
+      job.queue = urls;
       return { ...job };
     }).then(job => {
       if (!job) return;
       if (!urls.length) return finishJob(tabId, 'not-found');
       notifyUi(job, 'working', { step: `reading ${urls.length} ${job.site === 'Reddit' ? 'threads' : 'articles'}` });
-      queueArticles(tabId, urls);
+      pumpArticles();
     });
     return false;
   }
@@ -368,28 +394,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 // a research tab the user closes counts as cancelled; a closed sign-in tab is reported too
 chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const logins = await getLoginTabs();
-  if (logins[tabId]) {
-    const info = logins[tabId];
-    delete logins[tabId];
-    await setLoginTabs(logins);
+  const info = await forgetLoginTab(tabId);
+  if (info) {
     chrome.tabs.sendMessage(info.uiTabId, { type: 'research:update', site: info.site, company: info.company, status: 'login-closed' }).catch(() => {});
   }
   const job = (await getJobs())[tabId];
   if (!job) return;
   if (job.child) return articleDone(tabId, null);     // an article tab closed: the rest of the site carries on
-  const r = await withJobs(jobs => {
-    const j = jobs[tabId];
-    if (!j) return null;
-    delete jobs[tabId];
-    const children = Object.keys(jobs).filter(id => String(jobs[id].parent) === String(tabId));
-    children.forEach(id => delete jobs[id]);
-    return { j, children };
-  });
-  if (!r) return;
-  unlighten(tabId);
-  r.children.forEach(id => { unlighten(id); chrome.tabs.remove(Number(id)).catch(() => {}); });
-  notifyUi(r.j, hasContent(r.j.acc) ? 'done' : 'cancelled', hasContent(r.j.acc) ? { payload: r.j.acc } : {});
+  return finishJob(tabId, 'cancelled');
 });
 
 // ---------- right-click: save selected text as a question ----------
@@ -403,12 +415,12 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== 'save-selection' || !info.selectionText) return;
-  const host = new URL(tab.url).hostname;
+  const host = new URL(info.pageUrl).hostname;      // tab.url is hidden without the "tabs" permission
   const source = host.includes('ambitionbox') ? 'AmbitionBox' : host.includes('glassdoor') ? 'Glassdoor'
     : host.includes('indeed') ? 'Indeed' : host.includes('geeksforgeeks') ? 'GeeksforGeeks'
     : host.includes('reddit') ? 'Reddit' : host.includes('leetcode') ? 'LeetCode'
     : host.includes('prepinsta') ? 'PrepInsta' : host.includes('naukri') ? 'Code360' : host;
-  const n = await sendToApp({ source, url: tab.url, questions: [{ text: info.selectionText.trim() }] });
-  const msg = n ? 'Sent to Prepify' : 'Open Prepify (localhost:5000) in a tab first';
+  const r = await sendToApp({ source, url: info.pageUrl, questions: [{ text: info.selectionText.trim() }] });
+  const msg = r.ok ? 'Saved to Prepify' : 'Prepify: ' + r.error;
   chrome.tabs.sendMessage(tab.id, { type: 'toast', text: msg }).catch(() => {});
 });

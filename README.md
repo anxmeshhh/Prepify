@@ -167,12 +167,11 @@ This rebuilds the **`desktop_app/`** folder (also zipped to `dist/Prepify-window
 
 Share the folder or the zip. Your `.env` is not included, so your Groq key stays with you; a test checks that the shipped settings file never carries a key.
 
-**What the people you share it with do:** unzip it and double-click `Prepify.exe`. A console window opens (closing it stops Prepify) and their browser opens Prepify at `http://localhost:5000`. Guest mode works straight away. To pull sources they sign in with their own Google account and load the extension once (`chrome://extensions` → Developer mode → Load unpacked → `extension`). On first start Prepify shows a welcome from gang F-205 that asks their name and Gmail (sent once to the team's Supabase list), then asks for their own free Groq key, checks it and saves it in `prepify-settings.txt`. They can also paste it into that file themselves. `HOW-TO-USE.txt` walks them through all of this.
+**What the people you share it with do:** unzip it and double-click `Prepify.exe`. A console window opens (closing it stops Prepify) and their browser opens Prepify at `http://localhost:5000`. Guest mode works straight away. To pull sources they sign in with their own Google account and load the extension once (`chrome://extensions` → Developer mode → Load unpacked → `extension`). On first start Prepify asks for their own free Groq key, checks it and saves it in `prepify-settings.txt`. They can also paste it into that file themselves. `HOW-TO-USE.txt` walks them through all of this.
 
 **Things to know:**
 
 - **Google sign-in for other people:** the OAuth consent screen is published (*In production*, *External*), so anyone with a Google account can sign in. Prepify asks only for the basic sign-in scopes (name, email), which don't need Google's app review. Every copy runs at `http://localhost:5000`, the origin registered for the client.
-- **User list (Supabase):** run `supabase/prepify_users.sql` once in the Supabase SQL editor, then put the project URL and the anon / publishable key in `setup_local.py` (`DEFAULT_SUPABASE_URL`, `DEFAULT_SUPABASE_KEY`) before building, or in `.env` as `SUPABASE_URL` / `SUPABASE_KEY` for a developer copy. The table only accepts new rows from that key; you read the list in the Supabase dashboard.
 - **Port 5000 is fixed.** Google sign-in (`http://localhost:5000` is the authorised JavaScript origin) and the extension are both set up for it. If another program holds the port, Prepify says so. If Prepify is already running, starting it again just opens the browser.
 - **Don't build your Groq key into the app.** Anything inside the `.exe` can be extracted and your allowance used by others. Each person adds their own key.
 - **Windows SmartScreen** warns about unsigned apps ("More info" → "Run anyway"). Code-signing the `.exe` removes the warning.
@@ -196,7 +195,7 @@ Share the folder or the zip. Your `.env` is not included, so your Groq key stays
 | `extension/` | Prepify Capture Chrome extension (Manifest V3) |
 | `build_exe.py`, `packaging/` | Builds the shareable Windows app into `desktop_app/` (and `dist/Prepify-windows.zip`), with its user guide and settings file |
 | `desktop_app/` | The ready-to-share folder: `Prepify.exe`, `extension/`, `prepify-settings.txt`, `HOW-TO-USE.txt` |
-| `setup_local.py`, `static/setup.js`, `supabase/` | First run: the welcome (name and Gmail to Supabase) and the user's own Groq key |
+| `setup_local.py`, `static/setup.js` | First run: the user's own Groq key |
 
 ## Data sources and terms
 

@@ -414,7 +414,7 @@ function leaveAccount() {
   practice.mock = null;
   diag.active = false;
   $$('.modal').forEach(m => m.id === 'signin-modal' ? m.classList.add('hidden')
-    : ['welcome-modal', 'groq-modal'].includes(m.id) || m.remove());
+    : m.id === 'groq-modal' || m.remove());
   closeStore();
   renderAuth();
   rerender();
@@ -2001,7 +2001,7 @@ $('#home-research').onclick = async () => {
 // ---------- dialogs and the keyboard ----------
 const topDialog = () => [...$$('.modal:not(.hidden)')].at(-1) || null;
 const closeDialog = (el) => el.remove();
-// What Escape does in each dialog. The welcome isn't here: it has to be answered.
+// What Escape does in each dialog.
 const DIALOG_ESCAPE = {
   'ai-modal': closeAiConsent, 'jd-modal': closeJdModal, 'signin-modal': (el) => el.classList.add('hidden'),
   'login-modal': () => hideLoginPrompt(loginQueue[0].site), 'official-modal': closeDialog, 'groq-modal': closeDialog,

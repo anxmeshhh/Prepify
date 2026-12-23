@@ -16,7 +16,7 @@ You don't need Python, VS Code or anything else installed.
         (The app isn't code-signed, so Windows warns about it.)
    c. A black window opens and Prepify opens in your browser at http://localhost:5000.
       Keep the black window open while you use Prepify. Close it to stop Prepify.
-   d. The first time, Prepify asks your name and Gmail, then your Groq API key (step 3).
+   d. The first time, Prepify asks for your Groq API key (step 3).
 
 2. ADD THE EXTENSION TO CHROME (one time)
    a. Open Chrome and go to:  chrome://extensions
@@ -43,8 +43,12 @@ Everything you pull or write (and your job description and resume, if you add th
 your own browser, on this computer, until you delete it or sign out. It is not sent to the
 Prepify team. On a shared computer, sign out when you finish: that erases it. If you only close
 the browser, it stays saved, and only your Google account can open it in Prepify.
-Your Groq key stays in prepify-settings.txt on your computer. Your name and Gmail from the
-welcome screen go to the Prepify team (gang F-205). Prepify never sees your passwords.
+Your Groq key stays in prepify-settings.txt on your computer. Prepify never sees your passwords.
+
+UPDATING FROM AN OLDER PREPIFY
+   a. Close the black Prepify window. Your saved prep is in your browser, so it stays: don't sign out.
+   b. Copy prepify-settings.txt from the old folder into this one (it holds your Groq key).
+   c. In chrome://extensions, remove the old Prepify Capture, then do step 2 again with this folder.
 
 PROBLEMS
 - Windows blocks Prepify.exe, there is no "Run anyway", and the message mentions Smart App
