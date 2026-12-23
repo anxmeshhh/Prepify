@@ -228,7 +228,7 @@ function mergeExperience(into, x) {
   (x.questions || []).forEach(q => {
     const k = dupKey(q.text);
     if (!k) return;
-    if (have.has(k)) addAnswers(have.get(k), q.answers || []);
+    if (have.has(k)) { addAnswers(have.get(k), q.answers || []); addRounds(have.get(k), q); }
     else { into.questions = into.questions || []; into.questions.push(q); have.set(k, q); }
   });
 }
@@ -241,7 +241,7 @@ function normalizeStore() {
     const qs = new Map();
     cleanQuestions(c.questions).forEach(q => {
       const k = q.source + '|' + dupKey(q.text);
-      if (qs.has(k)) addAnswers(qs.get(k), q.answers || []);
+      if (qs.has(k)) { addAnswers(qs.get(k), q.answers || []); addRounds(qs.get(k), q); }
       else qs.set(k, q);
     });
     c.questions = [...qs.values()];
@@ -284,12 +284,12 @@ function addCapture(payload, fallbackCompany) {
     if (existing) {
       addAnswers(existing, answers);
       existing.date = existing.date || it.date || null;
-      existing.round_type = existing.round_type || it.round_type || null;
+      addRounds(existing, it);
       return;
     }
     c.questions.push({
       text, answers, source: src, url, date: it.date || null,
-      round_type: it.round_type || null, category: it.category || 'Other',
+      round_type: it.round_type || null, more_rounds: it.more_rounds, category: it.category || 'Other',
       difficulty: it.difficulty || null, role_title: it.role || 'General', created_at: now
     });
     added += 1;
@@ -333,7 +333,7 @@ async function loadAuth() {
     auth.sources = r.sources || {};
     auth.ai = r.ai || null;
   } catch (e) { /* server offline: stay guest */ }
-  if (auth.user) await openStore(auth.user.email);      // saved prep is read only once we know whose it is
+  if (auth.user) { openPulls(auth.user.email); adoptAiPref(auth.user.email); await openStore(auth.user.email); }      // saved prep is read only once we know whose it is
   auth.ready = true;
   renderAuth();
 }
@@ -381,6 +381,8 @@ async function onCredential(resp) {
     const r = await getJson('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential: resp.credential }) });
     if (saved.last && saved.last !== r.user.email) leaveAccount();     // someone else: nothing of the last person stays
     auth.user = r.user;
+    openPulls(auth.user.email);
+    adoptAiPref(auth.user.email);
     try { auth.ai = (await getJson('/api/auth/config')).ai || auth.ai; } catch (e) { /* keep what we had */ }
     await openStore(auth.user.email);
     saved.channel.postMessage({ type: 'account', owner: auth.user.email });
@@ -398,6 +400,7 @@ async function signOut() {
   const owner = saved.owner;
   let erased = true;
   leaveAccount();                                  // off the screen at once
+  dropKept([aiPrefKey(owner)]);
   try { await wipeStore(owner); } catch (e) { erased = false; }
   try { await getJson('/api/auth/logout', { method: 'POST' }); } catch (e) { /* server stopped: nothing left to sign out of */ }
   saved.channel.postMessage({ type: 'account', owner: null });
@@ -409,7 +412,11 @@ async function signOut() {
 function leaveAccount() {
   auth.user = null;
   ai.state = {};
+  ai.memPref = null;
   dropPulls();
+  pullTab = null;
+  keepPulls();
+  Object.keys(views).forEach(k => delete views[k]);      // what was typed in the filters
   loginQueue.length = 0;
   practice.mock = null;
   diag.active = false;
@@ -442,7 +449,7 @@ async function signInEnded() {
 
 // The browser going back to a page it kept in memory: the account may have changed meanwhile.
 window.addEventListener('pageshow', (e) => { if (e.persisted) recheckAccount(); });
-window.addEventListener('pagehide', keepUnsaved);
+window.addEventListener('pagehide', () => { keepUnsaved(); if (pullTab) keepPulls(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (saved.timer) flushStore(); }
   else if (saved.stale) { saved.stale = false; rerender(); }
@@ -487,6 +494,30 @@ function dropPulls(companyKey = null) {
     if (pulls[k].status === 'working') droppedPulls.add(k);
     delete pulls[k];
   });
+}
+// This tab's pulls: whose they are, a mark every pull carries (run), and how each one ended. Kept over a refresh.
+const PULLS_KEY = 'prepify.pulls.v1';
+let pullTab = null;                     // { owner, run }
+function openPulls(owner) {
+  if (pullTab && pullTab.owner === owner) return;
+  let kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem(PULLS_KEY)); } catch (e) { /* nothing kept */ }
+  const mine = kept && kept.owner === owner;
+  pullTab = { owner, run: mine ? kept.run : Math.random().toString(36).slice(2) };
+  if (mine) {
+    Object.entries(kept.pulls || {}).forEach(([k, p]) => {
+      // the page can't know whether this one still runs; if it does, its next message says so
+      pulls[k] = p.status === 'working' ? { status: 'cancelled', detail: 'The page was refreshed while it was being read.' } : p;
+    });
+    setTimeout(expirePulls, PULL_STALE_MS + 1000);
+  }
+  keepPulls();
+}
+function keepPulls() {
+  try {
+    if (pullTab) sessionStorage.setItem(PULLS_KEY, JSON.stringify({ ...pullTab, pulls }));
+    else sessionStorage.removeItem(PULLS_KEY);
+  } catch (e) { /* storage blocked: forgotten on refresh */ }
 }
 const hasExtension = () => !!document.documentElement.dataset.prepifyExt;
 
@@ -538,15 +569,17 @@ function syncPullAgain(site = null, status = null) {
 const LOCATED_SITES = ['Code360', 'PrepInsta'];
 
 async function startExtensionPull(company, sites) {
+  const tab = pullTab;
+  const gone = (site) => pullTab !== tab || droppedPulls.has(pullKey(company, site));      // signed out or deleted meanwhile
   const start = (list, urls = {}, match = {}) => {
-    if (list.length) window.postMessage({ source: 'prepify-page', type: 'research:start', company, sites: list, urls, match }, location.origin);
+    if (list.length) window.postMessage({ source: 'prepify-page', type: 'research:start', run: tab.run, company, sites: list, urls, match }, location.origin);
   };
   // sites that need no lookup start right away; each looked-up site starts as soon as its own page is found
   start(sites.filter(s => !LOCATED_SITES.includes(s)));
   await Promise.all(sites.filter(s => LOCATED_SITES.includes(s)).map(async (site) => {
     try {
       const r = await getJson(`/api/sources/locate?site=${encodeURIComponent(site)}&company=${encodeURIComponent(company)}`);
-      if (droppedPulls.has(pullKey(company, site))) return;
+      if (gone(site)) return;
       if (!r.covered) {
         pulls[pullKey(company, site)] = { status: 'not-covered', detail: r.message };
         noteDiag(site, 'not-found', { detail: r.message });
@@ -555,7 +588,7 @@ async function startExtensionPull(company, sites) {
       }
       start([site], { [site]: r.url }, { [site]: r.match || [] });
     } catch (e) {
-      start([site]);                   // the index couldn't be read: fall back to the extension's own guess
+      if (!gone(site)) start([site]);                   // the index couldn't be read: fall back to the extension's own guess
     }
   }));
 }
@@ -656,6 +689,7 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (m.type !== 'research:update' || !signedIn()) return;
+  if (m.run !== undefined && m.run !== pullTab.run) return;      // someone else asked for it before signing out here
   const dropped = pullKey(m.company, m.site);
   if (droppedPulls.has(dropped)) { if (m.status !== 'working') droppedPulls.delete(dropped); return; }
   if (m.status === 'login' || m.status === 'blocked') {
@@ -732,7 +766,7 @@ function renderLoginPrompt() {
       ${loginQueue.length > 1 ? `<p class="modal-note">Also waiting: ${loginQueue.slice(1).map(x => esc(x.site)).join(', ')}</p>` : ''}
     </div>`;
   el.querySelector('[data-login-open]').onclick = () =>
-    window.postMessage({ source: 'prepify-page', type: 'login:open', site: item.site, company: item.company }, location.origin);
+    window.postMessage({ source: 'prepify-page', type: 'login:open', run: pullTab.run, site: item.site, company: item.company }, location.origin);
   el.querySelector('[data-login-retry]').onclick = () => { hideLoginPrompt(item.site); pullSources(item.company, [item.site]); };
   el.querySelector('[data-login-skip]').onclick = () => hideLoginPrompt(item.site);
 }
@@ -1532,8 +1566,8 @@ function matching(but = {}) {
   if (f.kind === 'experiences') {
     return f.xps.filter(x => (!f.from || x.source === f.from) && (!f.round || x.kinds.includes(f.round)) && (!text || x.find.includes(text)));
   }
-  return f.list.filter(q => (!f.from || q.sources.has(f.from)) && (Q_PICKS[f.pick] ? Q_PICKS[f.pick](q) : q.subject === f.pick) && (!f.round || q.round_type === f.round) &&
-    (!text || [q.text, q.subject, q.round_type, ...q.sources].join(' ').toLowerCase().includes(text)));
+  return f.list.filter(q => (!f.from || q.sources.has(f.from)) && (Q_PICKS[f.pick] ? Q_PICKS[f.pick](q) : q.subject === f.pick) && (!f.round || q.rounds.has(f.round)) &&
+    (!text || [q.text, q.subject, ...q.rounds, ...q.sources].join(' ').toLowerCase().includes(text)));
 }
 
 // { show: questions or experiences, rows: the filters, order: how the list is arranged }
@@ -1567,7 +1601,7 @@ function filterChips() {
       tally(any, q => [q.subject], Q_PICKS[qView.pick] ? '' : qView.pick).map(([s, n]) => chip('pick', s, s, n)).join('')));
   }
   const anyRound = matching({ round: '' });
-  const rounds = tally(anyRound, x => (asked ? [x.round_type] : x.kinds), qView.round);
+  const rounds = tally(anyRound, x => (asked ? [...x.rounds] : x.kinds), qView.round);
   if (rounds.length) more.push(row('Round', chip('round', '', 'Any', anyRound.length) + rounds.map(([r, n]) => chip('round', r, r, n)).join('')));
   // folded so the results stay in sight; a chosen filter always shows
   if (more.length) rows.push(`<details class="more-filters" ${qView.open || qView.pick || qView.round ? 'open' : ''}><summary class="btn small">Filter by ${asked ? `subject${rounds.length ? ' or round' : ''}` : 'round'}</summary>${more.join('')}</details>`);
@@ -1908,10 +1942,9 @@ function xpCard(x, i, showSource = false, open = i === 0) {
 }
 
 // "Technical round", unless the subject already says it ("Coding & DSA" + "Coding")
-function roundTag(q) {
-  const r = (q.round_type || '').trim();
-  if (!r || (q.subject || '').toLowerCase().startsWith(r.toLowerCase())) return '';
-  return `<span class="tag">${esc(/round$/i.test(r) ? r : r + ' round')}</span>`;
+function roundTags(q) {
+  return [...q.rounds].filter(r => !(q.subject || '').toLowerCase().startsWith(r.toLowerCase()))
+    .map(r => `<span class="tag">${esc(r)} round</span>`).join('');
 }
 
 // The actions for a question: write a model answer (when no site had one) and practise it.
@@ -1945,7 +1978,7 @@ function qaCard(q, i, site = null, under = '') {
           ${also.length ? `<span class="also">Also on ${also.map(link).join('')}</span>` : ''}
           ${(q.also || []).length ? `<span class="tag good">Also on ${esc(listNames(q.also))}</span>` : ''}
           <span class="tag">${esc(q.subject)}</span>
-          ${jdTagsHtml(q.text)}${roundTag(q)}
+          ${jdTagsHtml(q.text)}${roundTags(q)}
           ${q.difficulty ? `<span class="tag">${esc(q.difficulty)}</span>` : ''}
         </div>
         ${qaActions(q, site)}

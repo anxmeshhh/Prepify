@@ -48,9 +48,30 @@ if PUBLIC_URL:
     from werkzeug.middleware.proxy_fix import ProxyFix
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-# Sessions are signed cookies, not server storage. Without PREPIFY_SECRET a fresh key is made
-# on every start, which simply signs everyone out after a restart.
-app.secret_key = os.environ.get('PREPIFY_SECRET') or secrets.token_hex(32)
+
+
+def kept_secret(path):
+    """This computer's own random key, made on the first start, so a restart doesn't sign anyone out."""
+    try:
+        with open(path, encoding='ascii') as f:
+            key = f.read().strip()
+        if re.fullmatch(r'[0-9a-f]{64}', key):
+            return key
+    except (OSError, ValueError):
+        pass                                 # first start, or a damaged file: make a new one
+    key = secrets.token_hex(32)
+    try:
+        # only the owner may read it (on Windows the folder's own permissions decide)
+        with open(path, 'w', encoding='ascii', opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+            f.write(key)
+    except OSError:
+        pass                                 # read-only folder: works until the next restart
+    return key
+
+
+# Sessions are signed cookies, not server storage. A hosted copy sets PREPIFY_SECRET itself.
+app.secret_key = os.environ.get('PREPIFY_SECRET') or (
+    secrets.token_hex(32) if PUBLIC_URL else kept_secret(os.path.join(HOME_DIR, '.prepify-secret')))
 if PUBLIC_URL and not os.environ.get('PREPIFY_SECRET'):
     print('WARNING: PREPIFY_SECRET is not set; everyone is signed out whenever the server restarts.', file=sys.stderr)
 app.config.update(

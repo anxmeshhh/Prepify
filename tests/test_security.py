@@ -46,6 +46,16 @@ def docx(xml):
     return b.getvalue()
 
 
+def test_sign_ins_survive_a_restart(tmp_path):
+    path = tmp_path / '.prepify-secret'
+    key = prepify.kept_secret(str(path))
+    assert len(key) == 64 and prepify.kept_secret(str(path)) == key
+    path.write_text('')                                             # damaged: a new one, never an empty key
+    again = prepify.kept_secret(str(path))
+    assert len(again) == 64 and again != key and prepify.kept_secret(str(path)) == again
+    assert len(prepify.kept_secret(str(tmp_path / 'missing' / 'x'))) == 64          # can't be written: still starts
+
+
 def test_a_word_file_that_unpacks_to_too_much_is_refused():
     bomb = docx(' ' * (jd.MAX_XML + 1))
     assert len(bomb) < 100_000

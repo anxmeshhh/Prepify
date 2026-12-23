@@ -22,6 +22,7 @@ dist/
 .prepify-usage.json
 .prepify-usage.json.tmp
 .prepify-profile.json
+.prepify-secret
 *.json.tmp
 .env.tmp
 

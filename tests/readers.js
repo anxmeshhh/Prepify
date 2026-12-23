@@ -41,12 +41,13 @@ function score(f, got) {
     check(`experience ${i + 1} questions`, JSON.stringify(qs) === JSON.stringify(want.questions.map(same)), qs);
     check(`experience ${i + 1} url`, x.url === (want.url || f.url), x.url);
   });
-  f.questions.forEach(([text, answers, round]) => {
+  f.questions.forEach(([text, answers, round, others = []]) => {
     const q = got.questions.find(g => same(g.text) === same(text));
     check(`question "${text.slice(0, 40)}"`, !!q, null);
     const have = q ? q.answers : ['(no question)'];
     check(`  its answers`, have.length === answers.length && answers.every((a, i) => same(have[i]).includes(same(a))), have);
     check(`  its round`, q && (round ? same(q.round_type).includes(same(round)) : !q.round_type), q && q.round_type);
+    check(`  its other rounds`, q && same((q.more_rounds || []).join()) === same(others.join()), q && q.more_rounds);
   });
   const extra = got.questions.filter(g => !f.questions.some(([t]) => same(t) === same(g.text))).map(g => g.text);
   check('nothing else taken as a question', !extra.length, extra);

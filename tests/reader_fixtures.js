@@ -68,7 +68,7 @@ module.exports = {
       <h2>Round 1: Online Assessment (90 minutes)</h2><p>There were two coding problems.</p>
       <ol><li>Given an array of n integers and a number k, find the maximum sum of any subarray of size k.<br>Input: 1 2 3 4, k = 2<br>Output: 7</li><li>Find the first non-repeating character in a string.</li></ol>
       <p><strong>Round 2: Technical Interview</strong></p><p>The interviewer was friendly and asked about my projects.</p><ul><li>What is a deadlock?</li><li>How does a HashMap work? What is its worst case?</li></ul>
-      <h2>Round 3: HR Interview</h2><p>Usual questions.</p><ul><li>Tell me about yourself</li><li>Why Amazon?</li></ul>
+      <h2>Round 3: HR Interview</h2><p>Usual questions.</p><ul><li>Tell me about yourself</li><li>Why Amazon?</li><li>What is a deadlock?</li></ul>
       <h2>Interview Preparation Tips</h2><p>Practise graphs every day.</p>
       <p><strong>Verdict:</strong> Selected</p></div>
       <div class="related"><h3>Related Interview Experiences</h3><ul><li><a href="/x">Are you ready for the Google interview?</a></li><li><a href="/y">Flipkart Interview Experience</a></li></ul></div>
@@ -78,7 +78,7 @@ module.exports = {
       questions: ['Given an array of n integers and a number k, find the maximum sum of any subarray of size k. Input: 1 2 3 4, k = 2 Output: 7', 'Find the first non-repeating character in a string.',
         'What is a deadlock?', 'How does a HashMap work? What is its worst case?', 'Tell me about yourself', 'Why Amazon?'] }],
     questions: [['Given an array of n integers and a number k, find the maximum sum of any subarray of size k. Input: 1 2 3 4, k = 2 Output: 7', [], 'Online Assessment'], ['Find the first non-repeating character in a string.', [], 'Online Assessment'],
-      ['What is a deadlock?', [], 'Technical'], ['How does a HashMap work? What is its worst case?', [], 'Technical'], ['Tell me about yourself', [], 'HR'], ['Why Amazon?', [], 'HR']],
+      ['What is a deadlock?', [], 'Technical', ['HR Interview']], ['How does a HashMap work? What is its worst case?', [], 'Technical'], ['Tell me about yourself', [], 'HR'], ['Why Amazon?', [], 'HR']],
     none: [/google interview/i, /join our course/i, /flipkart/i]
   },
   Code360: {

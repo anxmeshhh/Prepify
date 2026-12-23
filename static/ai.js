@@ -6,16 +6,27 @@
      - reads searches the standard parser can't (see runSearch in search.js).
    Results are saved with the pulled data (store.js). Uses helpers from search.js at call time. */
 
-const AI_PREF_KEY = 'prepify.ai.v1';          // this browser's choice: 'on' | 'off' (a per-viewer convenience)
+const AI_PREF_KEY = 'prepify.ai.v1';          // + the account: that person's choice in this browser, 'on' | 'off'
 const AI_BATCH = 40;                          // the server's per-call limit (fits Groq's tokens-per-minute)
 const ai = { busy: false, state: {}, timer: null };
 
+const aiPrefKey = (owner) => `${AI_PREF_KEY}.${owner}`;
 function aiPref() {
-  try { return localStorage.getItem(AI_PREF_KEY); } catch (e) { return ai.memPref || null; }
+  if (!auth.user) return null;
+  try { return localStorage.getItem(aiPrefKey(auth.user.email)); } catch (e) { return ai.memPref || null; }
+}
+// Older versions kept one choice for the whole browser: it goes to the first person to sign in.
+function adoptAiPref(owner) {
+  try {
+    const old = localStorage.getItem(AI_PREF_KEY);
+    if (old && !localStorage.getItem(aiPrefKey(owner))) localStorage.setItem(aiPrefKey(owner), old);
+    localStorage.removeItem(AI_PREF_KEY);
+  } catch (e) { /* storage blocked */ }
 }
 function setAiPref(v) {
+  if (!auth.user) return;
   ai.memPref = v;
-  try { localStorage.setItem(AI_PREF_KEY, v); } catch (e) { /* storage blocked: remembered until reload */ }
+  try { localStorage.setItem(aiPrefKey(auth.user.email), v); } catch (e) { /* storage blocked: remembered until reload */ }
 }
 const aiAvailable = () => !!(auth.ai && auth.ai.available);
 const aiOn = () => signedIn() && aiPref() === 'on';
@@ -152,10 +163,11 @@ function aiApply(entry, list, mergeSameSource = true) {
     if (mergeSameSource && seen.has(key)) {
       const have = seen.get(key);
       (q.answers || []).forEach(x => { if (!have.answers.includes(x)) have.answers.push(x); });
+      addRounds(have, q);
       return;
     }
     const item = { ...q, text: a.t || q.text, original: q.text, answers: [...(q.answers || [])], group: a.g,
-                   category: a.s || q.category, round_type: a.r || q.round_type, difficulty: a.d || q.difficulty };
+                   category: a.s || q.category, likely_round: a.r, difficulty: a.d || q.difficulty };
     seen.set(key, item);
     out.push(item);
   });

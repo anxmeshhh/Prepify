@@ -20,10 +20,10 @@
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.source !== 'prepify-page') return;
     if (e.data.type === 'research:start') {
-      toExtension({ type: 'research:start', company: e.data.company, sites: e.data.sites,
+      toExtension({ type: 'research:start', run: e.data.run, company: e.data.company, sites: e.data.sites,
                     urls: e.data.urls || {}, match: e.data.match || {} });
     } else if (e.data.type === 'login:open') {
-      toExtension({ type: 'login:open', company: e.data.company, site: e.data.site });
+      toExtension({ type: 'login:open', run: e.data.run, company: e.data.company, site: e.data.site });
     }
   });
 
