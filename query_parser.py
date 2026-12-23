@@ -150,7 +150,7 @@ INTENT_WORDS = {
 # ---------- roles ----------
 ROLE_NOUNS = r'(engineers?|recruiters?|developers?|analysts?|scientists?|managers?|consultants?|interns?|internship|architects?|' \
              r'designers?|administrators?|admin|trainees?|programmers?|testers?|specialists?|executives?|' \
-             r'associates?|researchers?|officers?|representatives?|dbas?|sres?|leads?|technicians?)'
+             r'associates?|researchers?|officers?|representatives?|dbas?|sres?|leads?|leaders?|apprentices?|technicians?)'
 ROLE_WORDS = set('''
 senior sr junior jr lead staff principal associate assistant chief head graduate trainee entry level mid
 software data business product program project system systems network cloud devops site reliability full stack fullstack
@@ -159,12 +159,18 @@ deep security cyber embedded hardware firmware research applied analytics bi mar
 operations support technical solutions solution application applications database sql salesforce sap java python
 react node angular .net dotnet golang ruby php ui ux graphic game platform infrastructure reliability risk quantitative
 quant credit investment audit tax science engineering development digital customer success integration etl big
+civil mechanical electrical electronics chemical structural production technology summer winter
 devsecops mlops dataops computer vision nlp genai hr people talent sdet manual performance power servicenow
 '''.split())
+# The ones that also end company names: "Tiger Analytics", "Persistent Systems".
+COMPANY_ENDS = {'analytics', 'systems', 'solutions', 'digital', 'software', 'security', 'research', 'financial', 'finance',
+                'data', 'cloud', 'ai', 'platform', 'infrastructure', 'credit', 'investment'}
+# Products that are also employers: "servicenow associate software engineer" is a job at ServiceNow.
+PRODUCTS = {'servicenow', 'salesforce', 'sap', 'oracle'}
 # Abbreviations and campus tracks, in priority order. "GET" only in capitals (not the verb "get").
 ROLE_ALIASES = [
     (r'(?i)\bgenc\s+(next|elevate|pro)\b', None),
-    (r'(?i)\bspecialist programmer\b', 'Specialist Programmer'),
+    (r'(?i)\bspecialist programmer\b|(?:(?<=infosys )|(?<=infosis ))sp\b', 'Specialist Programmer'),
     (r'(?i)\bpower programmer\b', 'Power Programmer'),
     (r'(?i)\bsystem engineer specialist\b', 'System Engineer Specialist'),
     (r'(?i)\bsde[\s\-]?(i{1,3}|[123])\b(\s+intern)?', None),
@@ -181,6 +187,8 @@ ROLE_ALIASES = [
     (r'(?i)\bapm\b', 'Associate Product Manager'),
     (r'(?i)\bsre\b', 'Site Reliability Engineer'),
     (r'(?i)\bba\b', 'Business Analyst'),
+    (r'(?i)(?:(?<=\bbank )|(?<=\bsbi )|(?<=\bibps ))po\b', 'Probationary Officer'),
+    (r'(?i)\bstep\s+intern(ship)?\b', 'STEP Intern'),
     (r'\bGET\b', 'Graduate Engineer Trainee'),
     (r'(?i)\bninja\b', 'Ninja'),
     (r'(?i)\bdigital\b(?!\s+(marketing|transformation))', 'Digital'),
@@ -199,7 +207,8 @@ a about all an and any are as asked at be best can common company companies crac
 give guide how i in interview interviews is it job jobs list latest me most my of off on or please prepare preparation
 recent should show study tell the their them this to top topics want what which with year years
 into join joining clear clearing cracking placement placements campus drive drives fresher freshers new grad lateral
-hiring role position batch profile post opening openings vacancy vacancies like real actual
+hiring role position round rounds batch profile post opening openings vacancy vacancies like real actual
+question questions answer answers experience experiences
 '''.split())
 LEGAL_SUFFIXES = {'pvt', 'pvt.', 'private', 'ltd', 'ltd.', 'limited', 'inc', 'inc.', 'llc', 'llp', 'plc', 'gmbh', 'co', 'co.'}
 
@@ -225,7 +234,7 @@ class _Query:
 
     def take(self, m_or_span):
         a, b = m_or_span.span() if hasattr(m_or_span, 'span') else m_or_span
-        self.text = self.text[:a] + ' ' * (b - a) + self.text[b:]
+        self.text = self.text[:a] + '|'.center(b - a) + self.text[b:]      # the words around it aren't one name
 
     @property
     def low(self):
@@ -269,18 +278,33 @@ def _find_role(q):
         if not re.fullmatch(ROLE_NOUNS, t.group(0).lower()):
             continue
         start = i
-        while start > 0 and tokens[start - 1].group(0).lower() in ROLE_WORDS:
+        words = [x.group(0).lower() for x in tokens]
+        while start > 0 and words[start - 1] in ROLE_WORDS and '|' not in q.text[tokens[start - 1].end():tokens[start].start()]:
+            if words[start - 1] in PRODUCTS and words[start] in ('associate', 'senior', 'junior', 'lead', 'staff', 'principal', 'software'):
+                break
             start -= 1
+        # "fractal analytics data scientist": the word after an unknown name belongs to it, when a role is left without it
+        if 0 < start < i and words[start] in COMPANY_ENDS and words[start + 1] in ROLE_WORDS and words[start - 1] not in STOPWORDS \
+                and words[start - 1] not in ALIAS and not re.fullmatch(ROLE_NOUNS, words[start + 1]) and start + 1 < i:
+            start += 1
         end = i
+        # the role goes on to its last job word: "associate software engineer", "graduate engineer trainee"
+        for j in range(i + 1, len(tokens)):
+            if q.text[tokens[j - 1].end():tokens[j].start()].strip(' -'):
+                break
+            if re.fullmatch(ROLE_NOUNS, words[j]):
+                end = j
+            elif words[j] not in ROLE_WORDS:
+                break
         # trailing level: "engineer 2", "engineer II", "analyst I", "manager - L5"
         if end + 1 < len(tokens) and re.fullmatch(r'(i{1,3}|[1-4]|l\d)', tokens[end + 1].group(0).lower()):
             end += 1
         # a lone noun with nothing before it ("lead", "associate") is too vague to be a role
         noun = t.group(0).lower()
-        after = q.low[t.end():].lstrip()
+        after = q.low[tokens[end].end():].lstrip()
         if after.startswith('round') or (start == i and i > 0 and tokens[i - 1].group(0).lower() == 'hiring'):
             continue   # "manager round", "hiring manager": an interview round, not a role
-        if start == i and noun in ('leads', 'lead', 'associate', 'associates', 'executive', 'officer'):
+        if start == end and noun in ('leads', 'lead', 'associate', 'associates', 'executive', 'officer'):
             continue
         a, b = tokens[start].start(), tokens[end].end()
         role = q.text[a:b]
@@ -305,7 +329,7 @@ def _find_level(q):
             level = 'Fresher (off campus)'
         elif 'campus' in m.group(0):
             level = 'Fresher (campus)'
-    m = re.search(r'\b(internships?|summer intern)\b', q.low)
+    m = re.search(r'\b(internships?|interns?)\b', q.low)
     if m:
         level = 'Intern'
     m = re.search(r'\b(lateral|experienced)\b', q.low)
@@ -371,6 +395,11 @@ def _find_company(q, known):
         return None, None, None
     run = max(runs, key=len)
     words = [t.group(0).strip(".'-") for t in run]
+    # "cred backend", "publicis sapient associate technology l1": the tail describes the job
+    keep = len(words)
+    while keep and (re.fullmatch(ROLE_NOUNS + r'|l\d', words[keep - 1].lower()) or words[keep - 1].lower() in ROLE_WORDS - COMPANY_ENDS):
+        keep -= 1
+    words = words[:keep] or words
     while words and words[-1].lower() in LEGAL_SUFFIXES:
         words.pop()
     if not words:
@@ -408,11 +437,12 @@ def parse_query(text, known=()):
 
     # interview rounds (then removed so "system design" or "coding" never ends up in the company name)
     rounds = []
-    for name, pat in ROUNDS:
+    for name, pat in sorted(ROUNDS, key=lambda r: r[0] not in ('Machine coding', 'System design')):   # before plain "coding"
         for m in re.finditer(pat, q.low):
             if name not in rounds:
                 rounds.append(name)
             q.take(m)
+    rounds.sort(key=[name for name, _ in ROUNDS].index)
 
     # intents, read before the words are removed
     intents = [k for k, pat in INTENT_WORDS.items() if re.search(pat, intent_text, re.I)]

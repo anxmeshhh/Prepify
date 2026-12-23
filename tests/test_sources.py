@@ -59,7 +59,7 @@ def test_locate_endpoint_needs_sign_in():
     with c.session_transaction() as s:
         s['user'] = {'name': 't', 'email': 't@example.com'}
     body = c.get('/api/sources/locate?site=Code360&company=TCS').get_json()
-    assert body['covered'] and body['match'] == ['tata', 'consultancy']
+    assert body['covered'] and body['match'] == ['tata-consultancy-services']
     assert c.get('/api/sources/locate?site=Glassdoor&company=TCS').status_code == 400
 
 
@@ -78,8 +78,8 @@ def test_a_redirect_into_the_private_network_is_refused(monkeypatch):
     class R:
         is_redirect = True
         headers = {'location': 'http://169.254.169.254/latest/meta-data/'}
-    monkeypatch.setattr(prepify, '_check_public', lambda u: (_ for _ in ()).throw(prepify.UnsafeURL('private')) if '169.254' in u else None)
-    monkeypatch.setattr(requests, 'get', lambda *a, **k: R())
+    monkeypatch.setattr(prepify, '_check_public', lambda u: (_ for _ in ()).throw(prepify.UnsafeURL('private')) if '169.254' in u else '192.0.2.1')
+    monkeypatch.setattr(requests.Session, 'get', lambda *a, **k: R())
     with pytest.raises(prepify.UnsafeURL):
         prepify._public_get('https://careers.example.com/', timeout=5)
 
@@ -98,3 +98,29 @@ def test_free_endpoints_are_rate_limited():
     codes = [c.get('/api/parse?q=TCS').status_code for _ in range(125)]
     assert codes[0] == 200 and codes[-1] == 429
     prepify._hits.clear()
+
+
+# ---------- errors a student can read ----------
+@pytest.mark.parametrize('url', ['http://careers.example.com:99999/', 'http://[', 'https://a..b/', 'http://' + 'a' * 70 + '.com/', 'careers'])
+def test_a_mistyped_careers_link_is_explained(url):
+    c = prepify.app.test_client()
+    with c.session_transaction() as s:
+        s['user'] = {'name': 't', 'email': 't@example.com'}
+    r = c.get('/api/sources/official', query_string={'company': 'X', 'url': url})
+    assert r.status_code == 400 and 'web address' in r.get_json()['error']
+
+
+def test_api_errors_are_json_the_page_can_show():
+    c = prepify.app.test_client()
+    r = c.post('/api/jd', data={'jd_text': 'x' * (13 * 1024 * 1024)}, content_type='multipart/form-data')
+    assert r.status_code == 413 and '12 MB' in r.get_json()['error']
+    assert c.get('/api/nothing-here').get_json()['error']
+
+
+def test_an_empty_index_is_not_taken_as_no_companies(monkeypatch):
+    si._cache.clear()
+    monkeypatch.setattr(si, '_get', lambda *a, **k: '<html>Checking your browser</html>')
+    for site in si.SITES:
+        with pytest.raises(si.IndexError_):
+            si.locate(site, 'TCS')
+        assert site not in si._cache

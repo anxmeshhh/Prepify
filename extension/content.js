@@ -57,59 +57,104 @@
   }
 
   // "Question 1Tell me about..." -> "Tell me about..."
-  const stripQLabel = (t) => t.replace(/^\s*(question|q)\s*\d+\s*[:.)\-]?\s*/i, '');
+  const stripQLabel = (t) => t.replace(/^\s*(question|q)\s*\d+\s*[:.)\-]?\s*/i, '').replace(/^\d{1,2}[.)]\s+/, '')
+    .replace(/^follow[- ]?ups?( questions?)?\s*[:\-]\s*/i, '');
 
-  // ---------- extractors ----------
-  // Answers shown under a question: an "Answer"/"3 Answers"/"Ans" label near it, followed by the text.
-  const ANSWER_RE = /^(\d+\s+)?(answers?|interview answers?|ans)$/i;
-  function answersNear(label) {
-    let el = label.parentElement;
-    for (let i = 0; i < 5 && el && el !== document.body; i++, el = el.parentElement) {
-      const labels = findLabels(el, ANSWER_RE);
-      if (labels.length) {
-        return labels.map(valueAfter)
-          .filter(a => a && a.length > 3 && a.length < 4000 && !/^(add|answer|write)( an?)? (answer|question)/i.test(a));
-      }
-    }
-    return [];
+  // ---------- the page as an ordered list of short texts (paragraphs, list items, headings, labels) ----------
+  const BLOCKS = 'p, li, div, pre, ul, ol, table, section, article, h1, h2, h3, h4, h5, h6';
+  const textOf = (el) => clean(el.querySelector('br') ? el.innerText : el.textContent);   // <br> separates words
+  const CLUTTER = 'nav, aside, footer, form, button, script, style, [class*="related" i], [class*="recommend" i], [class*="sidebar" i], [class*="comment" i]';
+  // a page wrapper can carry such a class too ("right-sidebar" on the whole page): what holds the title isn't clutter
+  const isClutter = (el) => el.matches(CLUTTER) && !el.querySelector('h1, main, article');
+  function inClutter(el, root) {
+    for (; el && el !== root; el = el.parentElement) if (isClutter(el)) return true;
+    return false;
   }
-
-  function extractQuestions() {
+  function chunks(root) {
     const out = [];
-    const seen = new Map();
-    const add = (text, answers = []) => {
-      text = stripQLabel(clean(text));
-      if (text.length < 8 || text.length > 1500) return;
-      if (seen.has(text)) {               // same question twice on a page: keep all answers
-        const q = seen.get(text);
-        answers.forEach(a => { if (!q.answers.includes(a)) q.answers.push(a); });
+    const walk = (el) => {
+      if (el !== root && isClutter(el)) return;
+      const own = clean([...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' '));
+      if (!el.querySelector(BLOCKS) && (own || !el.children.length || /^(P|LI|PRE|H[1-6])$/.test(el.tagName))) {
+        const text = textOf(el);
+        if (text) out.push({ el, text });
         return;
       }
-      const q = { text, answers: [...new Set(answers.map(clean))] };
-      seen.set(text, q);
-      out.push(q);
+      if (own) out.push({ el, text: own });
+      [...el.children].forEach(walk);
     };
+    walk(root);
+    return out;
+  }
+  const isHeading = ({ el, text }) => {
+    if (/^H[1-6]$/.test(el.tagName)) return true;
+    const bold = /^(STRONG|B)$/.test(el.tagName) ? el : el.querySelector('strong, b');
+    return !!bold && text.length < 100 && clean(bold.textContent) === text;
+  };
 
-    // Pattern 1: an "Interview Questions" / "Question" label followed by the question text.
-    findLabels(document, /^(interview )?questions?$/i).forEach(label => {
-      const v = valueAfter(label);
-      if (!v) return;
-      // The value may hold several numbered questions: "Q1. ... Q2. ..." or "1. ... 2. ..."
-      const parts = v.split(/(?:^|\s)(?:Q\s?\d+[.):]|\d+[.)])\s+/).filter(Boolean);
-      if (parts.length > 1) parts.forEach(p => add(p));
-      else add(v, answersNear(label));
+  // ---------- is this text an interview question? ----------
+  const UI_TEXT = /^(answer (this )?question|(add|write|view|see|show)( your| an| all| more)? answers?.*|helpful.*|share|report|save|reply|follow|read more|show more|see more|try solving.*|next( question)?|previous( question)?|\(?\d+ questions?\)?|upvote|downvote|copy link)$/i;
+  const PROMO = /\b(our|prime|free|paid)\s+(\w+\s+)?(courses?|batch|channel|newsletter|webinar|community)\b|\b(enrol+|subscribe|sign up|join (us|our|now)|upskill|follow us|whatsapp|telegram|click here|contact us)\b/i;
+  const isPromo = (t) => PROMO.test(t) && !/^why\b.*\?$/i.test(t);          // "Why do you want to join our company?"
+  // a candidate asking other candidates, not an interviewer asking a candidate
+  const ME = /\bI\b|\b[Mm]y\b|\b(?:should|can|do|did|will|would|if|am|have|when) i\b/;       // not the i of a loop
+  const CHATTER = /\b(any ?one|any ?body|you guys|offer letter|joining date|results? (come|came|out|declared|announced|mail)|notice period|congrats)\b/i;
+  const TASK = /^(given|you are given|find|write|implement|design|reverse|explain|describe|print|check|count|return|tell me|introduce yourself|differen(ce|tiate)|what|why|how|when|where|which|who|define|compare|convert|sort|detect|merge|delete|remove|insert|create|build|calculate|compute|swap|rotate|draw|solve|walk me|determine|can you|do you|are you|have you|is|are|does|do)\b/i;
+  const looksAsked = (t) => t.length > 5 && t.length < 1500 && !UI_TEXT.test(t) && !isPromo(t)
+    && !ME.test(t) && !CHATTER.test(t) && (/\?$/.test(t) || (TASK.test(t) && !/\b(we|our)\b/i.test(t)));   // "Why should we hire you?"
+  const CONTINUES = /^(input|output|example|constraints?|sample|explanation|note|hint)\b/i;   // the rest of a coding problem
+
+  // One text can hold several questions: "1. ... 2. ..." (only when the numbers really count up, so "size 3. Find"
+  // stays whole) or "What is SQL? What is Java?". A question leaning on the one before it stays with it.
+  function splitGlued(t) {
+    const marks = [...t.matchAll(/(?:^|\s)(?:Q\s?)?(\d{1,2})[.):]\s+/gi)];
+    if (marks.length > 1 && !marks[0].index && marks.every((m, i) => Number(m[1]) === Number(marks[0][1]) + i)) {
+      return marks.map((m, i) => clean(t.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : undefined)));
+    }
+    const out = [];
+    t.split(/(?<=\?)\s+/).forEach(s => {
+      const alone = /\?$/.test(s) && TASK.test(s) && !/\b(it|its|they|them|their|that|this|these|those)\b/i.test(s);
+      if (!out.length || alone) out.push(s); else out[out.length - 1] += ' ' + s;
     });
+    return out;
+  }
 
-    // Pattern 2: elements that read like "Q1. text", optionally followed by "A1. text" / "Ans: text".
-    document.querySelectorAll('li, p, div').forEach(el => {
-      if (el.children.length > 1) return;
-      const m = clean(el.textContent).match(/^Q\s?\d+[.):]\s*(.{10,})$/i);
-      if (!m) return;
-      const next = el.nextElementSibling && clean(el.nextElementSibling.textContent);
-      const a = next && next.match(/^(?:A\s?\d*[.):]|Ans(?:wer)?\s*[.:-])\s*(.+)$/i);
-      add(m[1], a ? [a[1]] : []);
+  // ---------- rounds ----------
+  const ROUND_WORDS = /\b(round|online (assessment|test)|phone screen|screening|onsite|technical|coding|aptitude|managerial|hr|group discussion|machine coding|system design|assessment|written test)\b|^(?:[\w-]+ ){0,2}interview$/i;
+  const isRoundName = (t) => t.length < 100 && ROUND_WORDS.test(t) && !/\?$/.test(t)
+    && !/\b(rounds|process|journey|experiences?|overview|syllabus|tips|preparation|eligibility)\b/i.test(t) && !/^\d+[.)].*\b(questions?|problems?)$/i.test(t);
+  const TIPS = /\b(tips?|advice|suggestions?|topics to prepare)\b/i;
+  const THE_END = /^(related|also (read|check|see)|recommended|similar|more (articles|interview)|you (may|might) (also )?like|read (also|more)|comments?\b|leave a|share (this|your)|about the author|suggested|must read)/i;
+  // One entry per round, in page order: a repeated "Round 2" goes on with the one already there.
+  function openRound(xp, name) {
+    const no = (name.match(/\bround\s*[-#]?\s*(\d+)/i) || [])[1];
+    let round = xp.rounds.find(x => clean(x.name).toLowerCase() === name.toLowerCase()
+      || (no && !/onsite/i.test(name) && (x.name.match(/^round\s*[-#]?\s*(\d+)/i) || [])[1] === no));
+    if (!round) { round = { name, detail: '' }; xp.rounds.push(round); }
+    return round;
+  }
+  // "Round 1" on its own line, its kind on a later one: "Round 1 - Online Coding Test"
+  function nameRound(round, t) {
+    if (!/^round\s*\d+$/i.test(round.name) || t.length > 50 || !ROUND_WORDS.test(t) || /[.?]$/.test(t)) return false;
+    round.name += ' - ' + t;
+    return true;
+  }
+  const roundKind = (round) => round && (clean(round.name.replace(/^round\s*[-#]?\s*\d+\s*[-:–|]*\s*/i, '').replace(/\([^)]*\d+\s*(min|hour|hr)[^)]*\)/i, '')) || undefined);
+  const addLine = (o, k, t) => { o[k] = [o[k], t].filter(Boolean).join('\n').slice(0, 4000); };
+
+  // Questions printed on their own, outside any candidate's write-up.
+  function extractQuestions(cards) {
+    const out = [];
+    const list = chunks(document.body).filter(c => !cards.some(card => card.contains(c.el)));
+    list.forEach(({ text }, i) => {
+      const numbered = /^Q\s?\d+[.):]\s*\S/i.test(text);
+      const labelled = i && /^((interview )?questions?|(question|q)\s*\d+)$/i.test(list[i - 1].text.replace(/[:：]$/, ''));
+      if (!numbered && !labelled) return;
+      const next = (list[i + 1] || {}).text || '';
+      const a = next.match(/^(?:A\s?\d*[.):]|Ans(?:wer)?\s*[.:-])\s*(.+)$/i);
+      const parts = splitGlued(text).map(stripQLabel).filter(t => numbered ? t.length > 5 && !isPromo(t) : looksAsked(t));
+      parts.forEach(t => out.push({ text: t, answers: a && parts.length === 1 ? [a[1]] : [] }));
     });
-
     return out;
   }
 
@@ -153,102 +198,136 @@
   // Section labels used inside experience cards on Glassdoor ("Application", "Interview",
   // "Interview questions [2]") and AmbitionBox ("Round 1 - Aptitude Test", "Interview Preparation Tips").
   const XP_LABEL = /^(application|interview|interview process|interview questions?\s*[\[(]?\d*[\])]?|interview preparation tips|interview tips|preparation tips|tips?|round\s*\d+.*|topics to prepare.*|i applied via .*)$/i;
-  const DATE_RE = /\b(\d{1,2}\s+[A-Z][a-z]{2,8}\s+\d{4}|[A-Z][a-z]{2,8}\s+\d{1,2},?\s+\d{4}|[A-Z][a-z]{2,8}\s+\d{4}|\d+\s+(?:days?|weeks?|months?|years?)\s+ago)\b/;
-  const OUTCOME_RE = /^(accepted offer|declined offer|no offer|got offer|offer|selected|rejected|no response|under process)$/i;
+  const XP_HEAD = /^.{2,100}\sinterview(\s+questions?)?(\s*(and|&)\s*answers?)?$/i;      // "Data Analyst Interview"
+  const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+  const DATE_RE = new RegExp(`\\b(\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH},?\\s+\\d{4}|${MONTH}\\s+\\d{1,2},?\\s+\\d{4}|${MONTH},?\\s+\\d{4}|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4}|\\d{4}-\\d{2}-\\d{2}|(?:\\d+\\+?|an?)\\s+(?:days?|weeks?|months?|years?)\\s+ago|yesterday)\\b`, 'i');
+  const OUTCOME_RE = /^(accepted offer|declined offer|no offer|got offer|offer|selected|not selected|rejected|no response|under process)$/i;
   const EXPERIENCE_RE = /^(positive|neutral|negative) experience$/i;
   const DIFFICULTY_RE = /^(very easy|easy|average|moderate|difficult|hard|very difficult) interview$|^difficulty[:\s]+.+$/i;
+  const PLACE_RE = /^(?:.*\b(?:candidate|employee) in )?((?:new )?(?:bengaluru|bangalore|hyderabad|pune|chennai|mumbai|delhi|gurgaon|gurugram|noida|kolkata|ahmedabad|kochi|coimbatore|trivandrum|thiruvananthapuram|jaipur|indore|chandigarh|mysuru|mysore|bhubaneswar|nagpur|lucknow|remote)\b[\w ,]{0,40})$/i;
+  const SKIP_SECTION = /^(skills evaluated|skills asked|company website|other people|top questions|what people are saying)/i;
 
-  function leafTexts(card) {
-    return [...card.querySelectorAll('*')].filter(isLeaf).map(e => clean(e.textContent)).filter(Boolean);
+  // The element holding exactly one write-up: from its title ("Data Analyst Interview") up to just below
+  // the element that also holds the next one or the page's own title.
+  function experienceCards() {
+    const heads = [...document.querySelectorAll('h2, h3, h4, h5, [class*="title" i], [data-test*="title" i]')].filter(h => {
+      const t = clean(h.textContent);
+      return XP_HEAD.test(t) && !XP_LABEL.test(t) && !/\b(this|your|the|related|similar|more)\s+interview|^(top|popular|common)\b/i.test(t) && !inClutter(h, document.body);
+    }).filter((h, i, all) => !all.some(o => o !== h && o.contains(h)));
+    const cards = heads.map(h => {
+      let el = h;
+      while (el.parentElement && !/^(BODY|MAIN)$/.test(el.parentElement.tagName) && !el.parentElement.querySelector('h1')
+        && heads.filter(o => el.parentElement.contains(o)).length === 1) el = el.parentElement;
+      return el;
+    });
+    // write-ups without such a title: the smallest element with two or more section labels
+    findLabels(document, XP_LABEL).filter(l => !cards.some(c => c.contains(l))).forEach(label => {
+      let el = label.parentElement;
+      for (let i = 0; i < 10 && el && el !== document.body && clean(el.textContent).length <= 8000; i++, el = el.parentElement) {
+        if (cards.some(c => el.contains(c))) return;
+        if (findLabels(el, XP_LABEL).length >= 2) { cards.push(el); return; }
+      }
+    });
+    return cards.filter((c, i) => cards.indexOf(c) === i && !cards.some(o => o !== c && c.contains(o)));
   }
 
-  function experienceCard(label) {
-    let el = label.parentElement;
-    for (let i = 0; i < 10 && el && el !== document.body; i++, el = el.parentElement) {
-      const n = findLabels(el, XP_LABEL).length;
-      const len = clean(el.textContent).length;
-      if (len > 8000) break;
-      if (n >= 2) return el;
-    }
-    return null;
+  const emptyExperience = () => ({ role: '', date: '', location: '', outcome: '', experience: '', difficulty: '',
+                                   application: '', process: '', rounds: [], questions: [], tips: '', url: location.href });
+
+  function readExperience(card) {
+    const xp = emptyExperience();
+    const list = chunks(card);
+    const head = list.find(c => XP_HEAD.test(c.text) && !XP_LABEL.test(c.text)) || list.find(c => isHeading(c) && !XP_LABEL.test(c.text));
+    if (head) xp.role = head.text.replace(/\s+interview(\s+questions?)?(\s*(and|&)\s*answers?)?$/i, '').slice(0, 120);
+    let section = 'meta';
+    let round = null;
+    let cur = null;            // the question being read
+    let expect = null;         // what the last label announced: 'question' or 'answer'
+    let numbered = false;      // questions here carry labels, so unlabelled text isn't one
+    let when = '';
+    const ask = (text) => {
+      text = stripQLabel(text);
+      cur = null;
+      if (text.length < 4 || UI_TEXT.test(text) || isPromo(text)) return;
+      cur = { text, answers: [], round_type: roundKind(round) };
+      xp.questions.push(cur);
+    };
+    list.forEach(c => {
+      const { el, text } = c;
+      if (c === head || UI_TEXT.test(text)) return;
+      const name = text.replace(/[:：]$/, '');
+      if (!xp.outcome && OUTCOME_RE.test(text)) { xp.outcome = text; return; }
+      if (!xp.experience && EXPERIENCE_RE.test(text)) { xp.experience = text; return; }
+      if (!xp.difficulty && DIFFICULTY_RE.test(text)) { xp.difficulty = text.replace(/^difficulty[:\s]+/i, ''); return; }
+      if (/^i applied via/i.test(text)) {
+        xp.application = text;
+        when = (text.match(new RegExp(`interviewed (?:in|on|before)\\s+(${MONTH}\\s+\\d{4})`, 'i')) || [])[1] || '';
+        return;
+      }
+      if (text.length < 100 && XP_LABEL.test(name)) {
+        cur = expect = round = null;
+        numbered = false;
+        if (/^application$/i.test(name)) section = 'application';
+        else if (/^(interview|interview process)$/i.test(name)) section = 'process';
+        else if (/^round\s*\d+/i.test(name)) { section = 'round'; round = openRound(xp, name); }
+        else if (/^interview questions?/i.test(name)) section = 'questions';
+        else section = 'tips';
+        return;
+      }
+      if (SKIP_SECTION.test(text)) { section = 'skip'; return; }
+      if (section === 'skip') return;
+      if (section === 'meta') {
+        const d = !xp.date && text.length < 60 && text.match(DATE_RE);
+        if (d) xp.date = d[0];
+        const place = !xp.location && text.match(PLACE_RE);
+        if (place) xp.location = place[1];
+        return;
+      }
+      if (section !== 'questions' && section !== 'round') { addLine(xp, section, text); return; }
+      if (/^(question|q)\s*\d+$/i.test(name)) { expect = 'question'; numbered = true; cur = null; return; }
+      if (/^(\d+\s+)?(answers?|interview answers?|ans)$/i.test(name)) { expect = 'answer'; return; }
+      const answer = cur && text.match(/^(?:A\s?\d*[.):]|Ans(?:wer)?\s*[.:-])\s*(.+)$/i);
+      if (answer) { cur.answers.push(answer[1]); expect = 'more answer'; return; }
+      const parts = splitGlued(text);
+      if (/^Q\s?\d+[.):]\s*\S/i.test(text)) { numbered = true; expect = null; (parts.length > 1 ? parts : [text]).forEach(ask); return; }
+      if (expect === 'question') { expect = null; ask(text); return; }
+      if (cur && expect === 'answer') { cur.answers.push(text); expect = 'more answer'; return; }
+      if (cur && expect === 'more answer') { cur.answers[cur.answers.length - 1] += '\n' + text; return; }
+      if (cur && CONTINUES.test(text)) { cur.text += ' ' + text; return; }
+      if (section === 'questions' && !numbered) { parts.forEach(ask); return; }
+      if (section === 'round') {
+        if (nameRound(round, text)) return;
+        if (!numbered && el.tagName === 'LI' && looksAsked(text)) { parts.forEach(ask); return; }
+        addLine(round, 'detail', text);
+      }
+    });
+    xp.date = xp.date || when;
+    return xp;
   }
 
-  // Splits a questions block into separate questions (list items, lines or "Q1." prefixes).
-  function splitQuestions(block) {
-    const items = [...block.querySelectorAll('li, p')].map(e => stripQLabel(clean(e.textContent))).filter(t => t.length > 8);
-    if (items.length > 1) return items;
-    const t = clean(block.textContent);
-    const parts = t.split(/(?:^|\s)(?:Q\s?\d+[.):]|\d+[.)])\s+/).map(stripQLabel).filter(p => p.length > 8);
-    return parts.length > 1 ? parts : (t.length > 8 ? [stripQLabel(t)] : []);
+  function extractExperiences(cards = experienceCards()) {
+    return cards.map(readExperience).filter(xp => xp.process || xp.questions.length || xp.rounds.length || xp.application);
   }
 
-  function extractExperiences() {
-    const cards = new Set();
-    findLabels(document, XP_LABEL).forEach(l => { const c = experienceCard(l); if (c) cards.add(c); });
-    // keep only the innermost cards (a page wrapper also "contains" every card)
-    const list = [...cards].filter(c => ![...cards].some(o => o !== c && c.contains(o)));
-
-    return list.map(card => {
-      const xp = { role: '', date: '', location: '', outcome: '', experience: '', difficulty: '',
-                   application: '', process: '', rounds: [], questions: [], tips: '' };
-      const heads = [...card.querySelectorAll('h1, h2, h3, h4, h5, [class*="title" i], [data-test*="title" i]')]
-        .filter(h => { const t = clean(h.textContent); return t.length > 3 && t.length < 140 && !/^(question|q)\s*\d+$/i.test(t) && !XP_LABEL.test(t); });
-      const heading = heads.find(h => /interview$/i.test(clean(h.textContent))) || heads[0];
-      xp.role = clean(heading && heading.textContent)
-        .replace(/\s+interview(\s+questions?)?(\s+(and|&)\s+answers?)?$/i, '').slice(0, 120);
-
-      leafTexts(card).forEach(t => {
-        // AmbitionBox summary sentence: "I applied via Campus Placement and was interviewed in Nov 2024. ..."
-        if (!xp.application && /^i applied via/i.test(t)) {
-          xp.application = t;
-          const when = t.match(/interviewed (?:in|on|before)\s+([A-Z][a-z]{2,8}\s+\d{4})/);
-          if (when && !xp.date) xp.date = when[1];
-          return;
-        }
-        if (!xp.outcome && OUTCOME_RE.test(t)) xp.outcome = t;
-        else if (!xp.experience && EXPERIENCE_RE.test(t)) xp.experience = t;
-        else if (!xp.difficulty && DIFFICULTY_RE.test(t)) xp.difficulty = t.replace(/^difficulty[:\s]+/i, '');
-        if (!xp.date) { const m = t.match(DATE_RE); if (m && t.length < 60) xp.date = m[0]; }
-      });
-
-      findLabels(card, XP_LABEL).forEach(label => {
-        const name = clean(label.textContent).replace(/[:：]$/, '');
-        const value = valueAfter(label);
-        if (/^application$/i.test(name) || /^i applied via/i.test(name)) {
-          xp.application = /^i applied via/i.test(name) ? name : value;
-        } else if (/^(interview|interview process)$/i.test(name)) {
-          xp.process = value;
-        } else if (/^round\s*\d+/i.test(name)) {
-          xp.rounds.push({ name, detail: value });
-        } else if (/tips?$/i.test(name) || /^topics to prepare/i.test(name)) {
-          xp.tips = [xp.tips, value].filter(Boolean).join('\n');
-        } else if (/^interview questions?/i.test(name)) {
-          let block = label;
-          for (let i = 0; i < 3 && block && !block.nextElementSibling; i++) block = block.parentElement;
-          const qBlock = block && block.nextElementSibling;
-          (qBlock ? splitQuestions(qBlock) : [value]).forEach(text => {
-            if (text) xp.questions.push({ text, answers: qBlock ? answersNear(qBlock.querySelector('*') || qBlock) : [] });
-          });
-        }
-      });
-      return xp;
-    }).filter(xp => xp.process || xp.questions.length || xp.rounds.length || xp.application);
-  }
+  // A question with what is known about where it came from (role, date and page are optional extras).
+  const sourced = (q, xp) => ({ ...q, role: xp.role || undefined, date: xp.date || undefined, url: xp.url });
 
   // Everything readable on this page. Questions found inside experiences are also listed on
   // their own (with their answers) so the Q&A view has them too.
   function collect() {
     if (ARTICLE_SOURCES[SOURCE] && isArticlePage()) return readArticlePage();
-    const experiences = SOURCE === 'GeeksforGeeks' && isArticlePage() ? [extractArticle()]
-      : SOURCE === 'Reddit' ? [extractRedditThread()].filter(Boolean)
-      : extractExperiences();
-    const questions = extractQuestions();
-    const seen = new Map(questions.map(q => [q.text, q]));
-    experiences.forEach(xp => xp.questions.forEach(q => {
-      const have = seen.get(q.text);
+    const cards = SOURCE === 'Reddit' ? [] : experienceCards();
+    const experiences = SOURCE === 'Reddit' ? [extractRedditThread()].filter(Boolean) : extractExperiences(cards);
+    const questions = [];
+    const seen = new Map();
+    const add = (q) => {
+      const k = q.text.toLowerCase();
+      const have = seen.get(k);
       if (have) q.answers.forEach(a => { if (!have.answers.includes(a)) have.answers.push(a); });
-      else { const nq = { text: q.text, answers: [...q.answers], role: xp.role || undefined }; seen.set(q.text, nq); questions.push(nq); }
-    }));
+      else { const nq = { ...q, answers: [...q.answers] }; seen.set(k, nq); questions.push(nq); }
+    };
+    experiences.forEach(xp => xp.questions.forEach(q => add(sourced(q, xp))));
+    if (SOURCE !== 'Reddit') extractQuestions(cards).forEach(add);
     return { questions, reviews: extractReviews(), experiences };
   }
   if (window.__prepifyTest) window.__prepifyTest.collect = collect;   // test pages only
@@ -316,6 +395,36 @@
   // ---------- research mode: this tab was opened by Prepify in the background ----------
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const slug = (t) => t.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  // ---------- does a link or title name this company? ----------
+  // First words that many different companies share: "Tech" alone is not Tech Mahindra, nor "Morgan" Morgan Stanley.
+  const SHARED_FIRST = new Set(('tata tech bank morgan american deutsche texas general united national global first new the ' +
+    'data standard royal indian hindustan reliance state aditya bharat bajaj adani mahindra hdfc icici axis media ' +
+    'digital physics landt').split(' '));
+  // The names to look for, best first: the full name without its legal suffix, then its first word if that is telling.
+  function companyNames(company) {
+    const full = slug(company).replace(/-(pvt|private|ltd|limited|inc|corp|corporation|company|co|llc|llp|plc)(?=-|$)/g, '');
+    const first = full.split('-')[0];
+    return [...new Set(SHARED_FIRST.has(first) ? [full] : [full, first])].filter(Boolean);
+  }
+  // Which of the names a text or address mentions (0 = the best one), or -1. Whole words only, so "Meta" isn't
+  // found in "metaminds"; dashes don't matter ("J.P. Morgan" is JPMorgan), and "HCLTech" counts as HCL.
+  function namedAs(text, names) {
+    const t = slug(text);
+    return names.findIndex(n => new RegExp(`(^|-)${[...n.replace(/-/g, '')].join('-?')}(tech)?(-|$)`).test(t));
+  }
+  // The same for a company address on Glassdoor, AmbitionBox or Indeed, which may spell out initials
+  // (Tata-Consultancy-Services for TCS). Returns the best link naming the company, or undefined.
+  function bestCompanyLink(links, company) {
+    const names = companyNames(company);
+    const short = /^[a-z]{3,5}$/.test(slug(company)) ? slug(company) : null;
+    const rank = (h) => {
+      const path = h.replace(/^https?:\/\/[^/]+/, '');
+      const n = namedAs(path, names);
+      return n >= 0 ? n : short && slug(path).split('-').map(w => w[0]).join('').includes(short) ? names.length : -1;
+    };
+    return links.map(h => [rank(h), h]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).map(x => x[1])[0];
+  }
 
   function isInterviewPage() {
     if (SOURCE === 'Glassdoor') return /\/Interview\//i.test(location.pathname);
@@ -393,33 +502,26 @@
 
   // From a search or company page, find the company's interview page.
   function findInterviewUrl(company) {
-    const links = [...document.querySelectorAll('a[href]')].map(a => a.href);
-    const want = slug(company).split('-')[0];
+    // without the query: a search page's own links all carry the company there (?keyword=Target)
+    const links = [...document.querySelectorAll('a[href]')].map(a => a.href.split(/[?#]/)[0]);
+    const best = (re) => bestCompanyLink(links.filter(h => re.test(h)), company);
     if (SOURCE === 'Glassdoor') {
-      const direct = links.find(h => /\/Interview\/.+-Interview-Questions-E\d+/i.test(h));
+      const direct = best(/\/Interview\/.+-Interview-Questions-E\d+/i);
       if (direct) return direct;
-      for (const h of links) {
-        const m = h.match(/(?:EI_IE|-E)(\d+)[.\d,]*\.htm/i);
-        if (m && h.toLowerCase().includes(want)) {
-          return `${location.origin}/Interview/${slug(company)}-Interview-Questions-E${m[1]}.htm`;
-        }
-      }
+      const page = best(/(?:EI_IE|-E)\d+[.\d,]*\.htm/i);
+      if (page) return `${location.origin}/Interview/${slug(company)}-Interview-Questions-E${page.match(/(?:EI_IE|-E)(\d+)[.\d,]*\.htm/i)[1]}.htm`;
     } else if (SOURCE === 'AmbitionBox') {
-      const direct = links.find(h => /\/interviews\/[^/?#]+-interview-questions/i.test(h) && h.toLowerCase().includes(want));
+      const direct = best(/\/interviews\/[^/]+-interview-questions/i);
       if (direct) return direct;
-      for (const h of links) {
-        const m = h.match(/\/(?:overview|reviews|salaries)\/([a-z0-9-]+?)-(?:overview|reviews|salaries)\b/i);
-        if (m && m[1].includes(want)) return `${location.origin}/interviews/${m[1]}-interview-questions`;
-      }
+      const re = /\/(?:overview|reviews|salaries)\/([a-z0-9-]+?)-(?:overview|reviews|salaries)\b/i;
+      const page = best(re);
       // last resort: AmbitionBox slugs usually match the company name
-      return `${location.origin}/interviews/${slug(company)}-interview-questions`;
+      return `${location.origin}/interviews/${page ? page.match(re)[1] : slug(company)}-interview-questions`;
     } else if (SOURCE === 'Indeed') {
-      const direct = links.find(h => /\/cmp\/[^/?#]+\/interviews/i.test(h) && h.toLowerCase().includes(want));
+      const direct = best(/\/cmp\/[^/]+\/interviews/i);
       if (direct) return direct;
-      for (const h of links) {
-        const m = h.match(/\/cmp\/([^/?#]+)/i);
-        if (m && m[1].toLowerCase().includes(want)) return `${location.origin}/cmp/${m[1]}/interviews`;
-      }
+      const page = best(/\/cmp\/[^/]+/i);
+      if (page) return `${location.origin}/cmp/${page.match(/\/cmp\/([^/]+)/i)[1]}/interviews`;
     }
     return null;
   }
@@ -430,20 +532,20 @@
     const words = company.replace(/[^A-Za-z0-9 &]/g, ' ').split(/\s+/).filter(Boolean)
       .map(w => w.length <= 4 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
     const full = words.join('-');
-    const first = words[0];
+    const first = SHARED_FIRST.has(slug(words[0] || '')) ? null : words[0];     // /cmp/Tech is another company
     return [...new Set([full, first].filter(Boolean))].map(slg => `${location.origin}/cmp/${slg}/interviews`);
   }
 
   // ---------- Reddit (old.reddit.com) ----------
   function redditThreadLinks(company) {
-    const want = slug(company).split('-')[0];
+    const names = companyNames(company);
     const seen = new Set();
     return [...document.querySelectorAll('a.search-title, a.title, a[data-event-action="title"]')]
       .filter(a => {
         const h = a.href.split('?')[0];
         const t = (a.textContent || '').toLowerCase();
         if (!/\/comments\//.test(h) || seen.has(h)) return false;
-        if (!t.includes(want) || !/interview|hiring|offer|round|placement|recruit|selected|rejected|onsite|\boa\b|assessment|experience/.test(t)) return false;
+        if (namedAs(t, names) < 0 || !/interview|hiring|offer|round|placement|recruit|selected|rejected|onsite|\boa\b|assessment|experience/.test(t)) return false;
         seen.add(h);
         return true;
       })
@@ -468,11 +570,11 @@
       .sort((a, b) => b.score - a.score)
       .slice(0, 8);
     const time = thing.querySelector('time');
-    const questions = (bodyText.match(/[^.!?\n]{12,300}\?/g) || []).map(t => ({ text: t.trim(), answers: [] })).slice(0, 15);
+    const xp = emptyExperience();
+    if (body) readWriteUp(body, xp);
     return {
-      role: clean(titleEl && titleEl.textContent), date: time ? (time.getAttribute('datetime') || '').slice(0, 10) : '',
-      location: thing.dataset.subreddit ? 'r/' + thing.dataset.subreddit : '',
-      outcome: '', experience: '', difficulty: '', application: '', process: bodyText, rounds: [], questions, tips: '',
+      ...xp, role: clean(titleEl && titleEl.textContent), date: time ? (time.getAttribute('datetime') || '').slice(0, 10) : '',
+      location: thing.dataset.subreddit ? 'r/' + thing.dataset.subreddit : '', process: bodyText,
       discussion: comments, score: parseInt(thing.dataset.score || '0', 10) || 0,
       comments: parseInt(thing.dataset.commentsCount || '0', 10) || 0,
       url: location.href.split('?')[0].replace('://old.reddit.com', '://www.reddit.com')
@@ -497,7 +599,7 @@
       article: () => /prepinsta\.com\/[a-z0-9-]+\/[a-z0-9-]+/i.test(location.href) && !/[?&]s=/.test(location.search),
       link: (h) => /prepinsta\.com\/[a-z0-9-]+\/[a-z0-9-]*(interview|recruitment|selection|placement|syllabus|pattern|questions)/i.test(h),
       fallback: (c) => {
-        const hub = `${location.origin}/${slug(c).split('-')[0]}/`;
+        const hub = `${location.origin}/${companyNames(c).pop()}/`;
         return location.href.split('?')[0] === hub ? null : hub;
       }
     },
@@ -505,10 +607,15 @@
       article: () => /\/code360\/interview-experiences\/[^/]+\/[^/?#]+/i.test(location.pathname),
       link: (h) => /naukri\.com\/code360\/interview-experiences\/[^/]+\/[^/?#]+/i.test(h),
       fallback: (c) => {
-        const first = slug(c).split('-')[0];
+        const first = companyNames(c).pop();
         return location.pathname.endsWith('/' + first) ? null : `${location.origin}/code360/interview-experiences/${first}`;
       }
     }
+  };
+
+  const firstPersonOutcome = (t) => {
+    const m = t.match(/\bI\s+(?:was|got|am|have been)\s+(?:finally\s+)?(selected|rejected|hired)\b(?!\s+(?:for|to|in)\s+(?:the\s+)?(?:next|second|third|final|\d|round|technical|hr|interview))/i);
+    return m ? (/rejected/i.test(m[1]) ? 'Rejected' : 'Selected') : /\bI\s+(?:received|got|accepted)\s+(?:an|the)\s+offer\b(?! letter\?)/i.test(t) ? 'Selected' : '';
   };
 
   function isArticlePage() {
@@ -519,25 +626,29 @@
   // Article links on a search or list page that mention the company, best matches first.
   function articleLinks(company, extra = []) {
     const cfg = ARTICLE_SOURCES[SOURCE];
-    const wants = [slug(company).split('-')[0], ...extra.map(w => String(w).toLowerCase())].filter(Boolean);
+    const names = [...new Set([...extra.map(slug), ...companyNames(company)])].filter(Boolean);
+    const rank = new Map();
     const seen = new Set();
     return [...document.querySelectorAll('a[href]')]
       .filter(a => {
         const h = a.href.split('#')[0].split('?')[0];
         const text = (a.textContent + ' ' + h).toLowerCase();
         if (seen.has(h) || h === location.href.split('?')[0] || !cfg.link(h)) return false;
-        if (!wants.some(w => text.includes(w)) || !/interview|experience|question|recruit|selection|placement|round|syllabus|pattern/.test(text)) return false;
+        const n = namedAs(text, names);
+        if (n < 0 || !/interview|experience|question|recruit|selection|placement|round|syllabus|pattern/.test(text)) return false;
         seen.add(h);
+        rank.set(h, n);
         return true;
       })
-      .map(a => a.href.split('#')[0].split('?')[0]);
+      .map(a => a.href.split('#')[0].split('?')[0])
+      .sort((a, b) => rank.get(a) - rank.get(b));
   }
 
   // Question-and-answer pages (PrepInsta, GfG "interview questions"): a heading or bold line that is a
   // question, followed by its answer, until the next question.
   function extractQA(root) {
-    const isQuestion = (t) => t.length > 8 && t.length < 400 && (/\?$/.test(t) || /^(q|question)\s*\d+/i.test(t));
-    const nodes = [...root.querySelectorAll('h2, h3, h4, h5, p, li, strong, b, pre')];
+    const isQuestion = (t) => t.length > 8 && t.length < 400 && !isPromo(t) && (/\?$/.test(t) || /^(q|question)\s*\d+/i.test(t));
+    const nodes = [...root.querySelectorAll('h2, h3, h4, h5, p, li, strong, b, pre')].filter(el => !inClutter(el, root));
     const out = [];
     let cur = null;
     nodes.forEach(el => {
@@ -558,20 +669,6 @@
               .filter(q => q.text.length > 8);
   }
 
-  // Questions written into free text: lines/items that end in "?" or start with "Q1." etc.
-  function questionsFromText(nodes) {
-    const out = [];
-    const seen = new Set();
-    nodes.forEach(n => {
-      clean(n.textContent).split(/(?<=\?)\s+/).forEach(s => {
-        const t = stripQLabel(s.trim());
-        if (t.length < 12 || t.length > 300 || seen.has(t)) return;
-        if (/\?$/.test(t) || /^(q\s?\d+|question\s*\d+)/i.test(s.trim())) { seen.add(t); out.push({ text: t, answers: [] }); }
-      });
-    });
-    return out;
-  }
-
   // One article page -> payload parts. Q&A pages give questions with answers; write-ups give an experience.
   function readArticlePage(inBackgroundTab = false) {
     if (inBackgroundTab) removeOverlays();     // never alter a page the user is looking at
@@ -579,11 +676,11 @@
     const qa = extractQA(root);
     const xp = extractArticle();
     if (qa.length >= 3 && xp.rounds.length < 2) {
-      return { questions: qa.map(q => ({ ...q, role: xp.role })), reviews: [], experiences: [] };
+      return { questions: qa.map(q => sourced(q, xp)), reviews: [], experiences: [] };
     }
     const byText = new Map(qa.map(q => [q.text, q]));
-    xp.questions = xp.questions.map(q => byText.get(q.text) || q);
-    return { questions: xp.questions.map(q => ({ ...q, role: xp.role })), reviews: [], experiences: [xp] };
+    xp.questions = xp.questions.map(q => ({ ...q, answers: (byText.get(q.text) || q).answers }));
+    return { questions: xp.questions.map(q => sourced(q, xp)), reviews: [], experiences: [xp] };
   }
 
   // One article = one experience: title, date, rounds (from headings), questions, write-up.
@@ -591,35 +688,71 @@
     const root = document.querySelector('article, .entry-content, [class*="post-content" i], [class*="discuss" i] [class*="content" i], main') || document.body;
     const h1 = root.querySelector('h1') || document.querySelector('h1');
     const title = clean(h1 && h1.textContent);
-    const dateText = clean((document.querySelector('time') || {}).textContent || '') ||
-      ((root.innerText.match(/(?:Last Updated|Published|Updated)\s*:?\s*([0-9]{1,2}\s+[A-Za-z]{3,9},?\s+\d{4})/i) || [])[1] || '');
-
-    const xp = { role: title.replace(/\s*[-|:]\s*GeeksforGeeks.*$/i, ''), date: dateText, location: '', outcome: '',
-                 experience: '', difficulty: '', application: '', process: '', rounds: [], questions: [], tips: '' };
-
-    const blocks = [...root.querySelectorAll('h2, h3, h4, p, li, strong, b')];
-    let current = null;
-    const intro = [];
-    blocks.forEach(el => {
-      const t = clean(el.textContent);
-      if (!t) return;
-      const isHeading = /^H[234]$/.test(el.tagName) || (/^(STRONG|B)$/.test(el.tagName) && t.length < 80 && el.parentElement && clean(el.parentElement.textContent) === t);
-      if (isHeading && /round|test|interview|assessment|hr\b|technical|coding|aptitude|managerial|online/i.test(t)) {
-        current = { name: t.replace(/[:：]$/, ''), detail: '' };
-        xp.rounds.push(current);
-        return;
-      }
-      if (isHeading && /tip|advice|preparation|suggestion/i.test(t)) { current = { tips: true }; return; }
-      if (el.tagName === 'P' || el.tagName === 'LI') {
-        if (current && current.tips) xp.tips = [xp.tips, t].filter(Boolean).join('\n');
-        else if (current) current.detail = [current.detail, t].filter(Boolean).join('\n').slice(0, 2500);
-        else if (intro.join(' ').length < 900) intro.push(t);
-      }
-    });
-    xp.process = intro.join('\n');
-    if (/selected|got the offer|received (an|the) offer/i.test(root.innerText)) xp.outcome = 'Selected';
-    xp.questions = questionsFromText([...root.querySelectorAll('li, p')]).slice(0, 40);
+    const xp = emptyExperience();
+    xp.role = title.replace(/\s*[-|:]\s*GeeksforGeeks.*$/i, '');
+    xp.date = clean((document.querySelector('time') || {}).textContent || '');
+    readWriteUp(root, xp);
     return xp;
+  }
+
+  // Rounds, questions, tips, date and outcome of a free-form write-up, read from top to bottom.
+  function readWriteUp(root, xp) {
+    let round = null;
+    let section = 'intro';
+    let problem = null;        // a numbered problem's title, waiting for its statement
+    let last = null;
+    const intro = [];
+    const add = (t) => {
+      t = stripQLabel(t);
+      last = xp.questions.find(q => q.text === t);
+      if (!last) { last = { text: t, answers: [], round_type: roundKind(round) }; xp.questions.push(last); }
+    };
+    const list = chunks(root);
+    for (const c of list) {
+      const { el, text } = c;
+      if (el.tagName === 'H1' || UI_TEXT.test(text)) continue;
+      if (!xp.date) {
+        const d = text.length < 80 && /^(last updated|published|updated|posted)\b/i.test(text) && text.match(DATE_RE);
+        if (d) { xp.date = d[0]; continue; }
+      }
+      const verdict = text.match(/^(?:final )?(?:verdict|outcome|result|status)\s*[:\-–]\s*(.{3,40})$/i);
+      if (verdict && /select|reject|offer|hired|pass|fail|waitlist|pending|no response/i.test(verdict[1])) { xp.outcome = verdict[1].replace(/\.$/, ''); continue; }
+      if (isHeading(c)) {
+        const name = text.replace(/[:：]$/, '');
+        if (THE_END.test(name)) break;
+        if (/^(faqs?|frequently asked questions)$/i.test(name)) { section = 'skip'; round = null; continue; }   // about applying, not asked in it
+        problem = last = null;
+        if (section === 'skip' && !isRoundName(name)) continue;
+        if (TIPS.test(name)) { section = 'tips'; round = null; }
+        else if (isRoundName(name)) { section = 'round'; round = openRound(xp, name); }
+        else if (/\?$/.test(name) && looksAsked(name)) add(name);
+        else if (round && /^\d+[.)]\s/.test(name)) problem = stripQLabel(name);
+        else if (/^H[1-3]$/.test(el.tagName)) { section = 'intro'; round = null; }     // another part of the page
+        continue;
+      }
+      if (isPromo(text) || section === 'skip') continue;
+      if (section === 'tips') { addLine(xp, 'tips', text); continue; }
+      if (last && CONTINUES.test(text)) { last.text += ' ' + text; continue; }
+      if (round && nameRound(round, text)) continue;
+      if (problem) {
+        add(/\b(questions?|problems?)$/i.test(problem) ? text : `${problem}: ${text}`);
+        problem = null;
+        continue;
+      }
+      // "Then he asked: What is paging?" -> the question without the story before it
+      const parts = splitGlued(text).map(t => /\?$/.test(t) && !TASK.test(t) ? t.split(/(?<=[.!:])\s+/).pop() : t);
+      const story = el.tagName !== 'LI' && /\b(interviewer|round|then|asked)\b/i;      // prose: only what is clearly asked
+      const asked = parts.map(stripQLabel).filter(t => looksAsked(t) && (/\?$/.test(t) || !story || (round && !story.test(t))));
+      // in a round's list where most items are clearly questions, the short ones are too ("Minimum window substring")
+      const items = round && el.tagName === 'LI' ? [...el.parentElement.children].map(textOf) : [];
+      if (!asked.length && items.filter(looksAsked).length * 2 >= items.length && items.length > 1 && text.length > 5 && !CHATTER.test(text) && !ME.test(text)) asked.push(text);
+      if (asked.length) asked.forEach(add); else last = null;
+      if (round) addLine(round, 'detail', text);
+      else if (intro.join(' ').length < 900) intro.push(text);
+    }
+    xp.process = intro.join('\n');
+    xp.outcome = xp.outcome || firstPersonOutcome(list.map(c => c.text).join(' '));
+    xp.questions = xp.questions.slice(0, 40);
   }
 
   async function settle() {
@@ -654,7 +787,7 @@
         const xp = extractRedditThread();
         if (!xp) return send({ type: 'research:partial', payload: { questions: [], reviews: [], experiences: [] }, url: location.href });
         const payload = { source: SOURCE, url: location.href, company_name: job.company,
-                          questions: xp.questions.map(q => ({ ...q, role: xp.role })), reviews: [], experiences: [xp] };
+                          questions: xp.questions.map(q => sourced(q, xp)), reviews: [], experiences: [xp] };
         return send({ type: 'research:partial', payload, url: location.href });
       }
       const threads = redditThreadLinks(job.company);

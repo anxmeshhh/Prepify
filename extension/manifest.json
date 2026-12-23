@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Prepify Capture",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Pulls interview experiences, questions, answers and discussions from the pages you ask for into your Prepify tab. Nothing is stored on a server.",
   "permissions": [
+    "alarms",
     "contextMenus",
     "storage",
     "declarativeNetRequest"
