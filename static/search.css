@@ -79,7 +79,7 @@ summary { cursor: pointer; }
 .qa-list > :last-child, .xp-list > :last-child, .thread-list > :last-child, .round-list > :last-child, .plan-list > :last-child, .review-list > :last-child, .section > .result:last-child { padding-bottom: 0; }
 
 /* ---------- buttons: primary, normal, small, danger; one row of actions at the foot of a box ---------- */
-.btn, .chip-btn, .switch, .src-chip, .file-btn, .st-action {
+.btn, .chip-btn, .file-btn, .st-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0; max-width: 100%;
   min-height: var(--control-h-sm); padding: 5px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius);
   background: var(--panel); color: var(--text); font: inherit; font-size: 13px; line-height: 1.35; text-align: center; text-decoration: none; cursor: pointer;
@@ -87,7 +87,7 @@ summary { cursor: pointer; }
 }
 .btn { display: inline-block; min-height: var(--control-h); padding: 10px 18px; }      /* a long label and its cost wrap as one text */
 .btn.small { min-height: var(--control-h-sm); padding: 7px 14px; }
-.btn:hover, .chip-btn:hover, .switch:hover, .src-chip:hover, .file-btn:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.btn:hover, .chip-btn:hover, .file-btn:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
 .btn.primary:hover { background: #ffc49c; border-color: #ffc49c; color: var(--bg); }
 .btn.danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 50%, transparent); }
@@ -264,9 +264,6 @@ a.tab:hover { text-decoration: none; }
 .crumb-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--faint); }
 .crumb-path a { color: var(--muted); }
 .crumb-path b { color: var(--text); font-weight: 500; }
-.switcher { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
-.switch, .src-chip { color: var(--muted); padding-left: 6px; }
-.switch.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .page-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* ---------- company page ---------- */
@@ -274,7 +271,7 @@ a.tab:hover { text-decoration: none; }
 .dash-note.act { color: var(--warn); }
 .dash-note.busy { color: var(--text); }
 .dash-note .tbar { margin: 0 6px; }
-.company-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 24px; margin-bottom: 4px; padding-bottom: 12px; }
+.company-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 24px; padding-bottom: 12px; }
 .company-head > h2:first-child { grid-column: 1 / -1; justify-self: start; margin-bottom: 0; }
 .company-head .actions { margin-top: 0; }
 /* rounds, in order, with how many experiences mention each */
@@ -304,10 +301,11 @@ a.tab:hover { text-decoration: none; }
 .src-tile.fail .st-sub { color: var(--error); }
 .st-action { min-height: 28px; padding: 3px 10px; font-size: 12px; }
 .src-tile:hover .st-action { border-color: currentColor; }
-.source-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.src-grid:not(:empty) + .source-more { margin-top: 16px; }
-.source-more-label { font-size: 13px; color: var(--muted); margin-right: 4px; }
-.src-chip .plus { color: var(--accent); }
+/* the providers, above every page of a company: small, so the results stay close */
+#sources > .sub { max-width: none; margin-bottom: 0; }
+#sources .src-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 14px; }
+#sources .src-tile { min-height: 56px; margin: 0; padding: 8px 12px; }
+.src-tile.current { border-color: var(--accent); background: var(--accent-soft); }
 
 /* ---------- questions ---------- */
 #q-more { margin: 0 0 var(--gap); }
@@ -532,7 +530,6 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 @media (max-width: 1024px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .side-col .btn { width: auto; }
-  .switcher { margin-left: 0; }
 }
 @media (max-width: 640px) {
   :root { --box-pad: 16px; --bar-h: 118px; }
@@ -553,6 +550,10 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
   .rounds .tbar { display: none; }
   .rounds li > span:last-child { white-space: nowrap; }
   .company-head { gap: 0 12px; }
+  #sources .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #sources .src-tile { flex-wrap: wrap; gap: 6px 10px; }
+  #sources .mark, #sources .st-arrow { display: none; }
+  #sources .st-text { flex-basis: 100%; }
   .qa-body, .qa-side { margin-left: 0; }
   .qa-q { gap: 4px; }
   .xp-body, .plan-body { padding-left: 0; }

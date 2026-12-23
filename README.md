@@ -133,7 +133,8 @@ The questions, JD and searches are sent to Groq's API and the results come strai
 
 - **Company pages:** one row under the company name opens each page. Every page has its own address, so back, forward and refresh work.
   - **Refined results** opens once something is pulled: the interview process, then every question and experience in one clean format, in a box per provider ("Glassdoor · 13 results").
-  - **Original results** is what each provider gave, before any tidying or merging. Pull, retry and open a single source here. With nothing pulled yet, this page opens first, and the first results take you to Refined results unless you chose a page yourself.
+  - **Providers** sit above every page: one box per site with what it gave, how a running pull is going, and one button to pull, retry, sign in or add a link. Open a box to read that site.
+  - **Original results** is what each provider gave, before any tidying or merging, one provider at a time. With nothing pulled yet, the first results take you to Refined results unless you chose a page yourself.
   - **Company brief**, **Practise** and **Ask** are the AI tools.
 - **Refined results:**
   - *Interview process:* the rounds candidates reported, in order, with how many experiences mention each one. It says so when there are few reports or when they disagree, and never fills in a round nobody reported.

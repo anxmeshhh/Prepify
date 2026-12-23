@@ -1304,7 +1304,7 @@ const STATUS_INFO = {
 const RETRYABLE = ['timeout', 'error', 'cancelled', 'not-found', 'empty'];
 
 // A source as one tile: the name and one line (counts, or what's happening). Pulled ones link to their page.
-function sourceCard(g, company) {
+function sourceCard(g, company, current) {
   const s = siteInfo(g.name);
   const has = hasData(g);
   const pull = pulls[pullKey(company, g.name)];
@@ -1318,36 +1318,41 @@ function sourceCard(g, company) {
   const kind = busy ? 'busy' : info ? info.kind : '';
   const open = has && !busy;
   const tag = open ? 'a' : 'button';
-  const attrs = open ? `href="${urlFor(lastData.query, g.name)}" data-nav` : `type="button" data-src="${esc(g.name)}"`;
+  const attrs = open ? `href="${urlFor(lastData.query, g.name)}" data-nav data-name="${esc(g.name)}"` : `type="button" data-src="${esc(g.name)}"`;
   const tip = pull && !busy && pull.status !== 'done' ? ` title="${esc([STATUS_TEXT[pull.status], pull.detail].filter(Boolean).join(' '))}"` : '';
-  const label = info ? `${g.name}: ${info.text}.${info.action ? ` ${info.action} runs ${g.name} again.` : ''}` : null;
-  return `<${tag} class="src-tile ${kind}" ${attrs}${tip}${label ? ` aria-label="${esc(label)}"` : ''}>
+  const idle = !has && !pull;                       // nothing here and not asked in this visit
+  const label = info ? `${g.name}: ${info.text}.${info.action ? ` ${info.action} runs ${g.name} again.` : ''}` : idle ? `Pull ${g.name}` : null;
+  return `<${tag} class="src-tile ${kind}${open && g.name === current ? ' current' : ''}" ${attrs}${open && g.name === current ? ' aria-current="true"' : ''}${tip}${label ? ` aria-label="${esc(label)}"` : ''}>
       <span class="mark" style="--c:${s.color}">${esc(s.mark)}</span>
       <span class="st-text"><b>${esc(g.name)}</b>
-        <span class="st-sub">${busy ? '<span class="spinner"></span>' : ''}${esc(status || counts || 'Nothing found')}</span></span>
-      ${info && info.action ? `<span class="st-action">${esc(info.action)}</span>`
+        <span class="st-sub">${busy ? '<span class="spinner"></span>' : ''}${open ? '<span class="good" aria-hidden="true">✓</span> ' : ''}${esc(status || counts || (idle ? 'Not pulled yet' : 'Nothing found'))}</span></span>
+      ${(info && info.action) || idle ? `<span class="st-action">${esc(idle ? 'Pull' : info.action)}</span>`
              : `<span class="st-arrow" aria-hidden="true">${busy || info ? '' : has ? '→' : '↻'}</span>`}
     </${tag}>`;
 }
 
-// Pulled sources as tiles; the rest as one row of chips to pull from.
-function sourcesHtml(groups, name) {
-  const tiled = (g) => hasData(g) || pulls[pullKey(name, g.name)];
-  const tiles = groups.filter(tiled);
-  const rest = groups.filter(g => !tiled(g));
+// ----- the providers, on every page of a company: what each one gave, how it is going, and pulling again -----
+function providersHtml(d, v, current = null) {
+  const withData = v.groups.filter(hasData).length;
+  const asked = pullsOf(v);
+  const reading = readingNow(v);
+  const prob = sourceProblems(v.groups, v.name);
+  const started = withData || asked.length;
+  const done = asked.length - reading.length;
   const linkOnly = Object.entries(SITES).filter(([, s]) => s.linkOnly);
-  const chip = (g) => { const s = siteInfo(g.name); return `
-    <button class="src-chip" type="button" data-src="${esc(g.name)}" title="Pull ${esc(g.name)} into Prepify">
-      <span class="mark tiny" style="--c:${s.color}">${esc(s.mark)}</span>${esc(g.name)}<span class="plus" aria-hidden="true">+</span>
-    </button>`; };
-  return `<div class="src-grid">${tiles.map(g => sourceCard(g, name)).join('')}</div>
-    <div class="source-more">
-      ${rest.length ? `<span class="source-more-label">${tiles.length ? 'More sources' : 'Or pull just one'}</span>` : ''}${rest.map(chip).join('')}
-      ${linkOnly.map(([label, s]) => `
-        <a class="src-chip link" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" title="${esc(label)} allows links only; opens in a new tab">
-          <span class="mark tiny" style="--c:${s.color}">${esc(s.mark)}</span>${esc(label)}<span class="plus" aria-hidden="true">↗</span>
-        </a>`).join('')}
-    </div>`;
+  return `<section class="section" id="sources">
+    <h2>Providers <span class="n">${withData} of ${v.groups.length}</span></h2>
+    <p class="sub">${started ? 'Where these results come from. Open a provider to see exactly what it gave.'
+      : `Prepify reads these sites in your own Chrome and opens the sorted results for ${esc(v.name)} as soon as the first one is in.`}</p>
+    ${reading.length ? `<span class="dash-note busy" role="status"><span class="spinner"></span>Reading ${esc(listNames(reading))} ${textBar(done, asked.length)} ${done} of ${asked.length} done</span>` : ''}
+    ${prob.act.length ? `<span class="dash-note act">${esc(listNames(prob.act.map(x => x.name)))} ${prob.act.length === 1 ? 'needs' : 'need'} you. Click the box; Prepify then runs only that provider again.</span>` : ''}
+    <div class="src-grid">${v.groups.map(g => sourceCard(g, v.name, current)).join('')}
+      ${linkOnly.map(([label, s]) => `<a class="src-tile" href="${safeUrl(s.url(v.name))}" target="_blank" rel="noopener noreferrer" title="${esc(label)} allows links only; opens in a new tab">
+        <span class="mark" style="--c:${s.color}">${esc(s.mark)}</span>
+        <span class="st-text"><b>${esc(label)}</b><span class="st-sub">Link only</span></span><span class="st-arrow" aria-hidden="true">↗</span></a>`).join('')}</div>
+    <div class="actions"><button class="btn ${started ? 'small' : 'primary'}" type="button" data-pull-all>Pull all sources</button>
+      ${prob.retry.length ? `<button class="btn small" type="button" data-retry-failed>Retry ${prob.retry.length === 1 ? esc(prob.retry[0]) : `${prob.retry.length} failed`}</button>` : ''}</div>
+  </section>`;
 }
 
 const TABS = [
@@ -1371,25 +1376,27 @@ function render(d, src = null) {
   understoodLine(d.parsed);
   if (!d.parsed.company) return noCompany();
   const v = companyView(d);
-  const g = v.groups.find(x => x.name === src);
-  const onSource = !!g && hasData(g);
+  let g = v.groups.find(x => x.name === src);
   // no page chosen: the results once there are any, until then the sources
   const chosen = PAGES.some(([k]) => k === src) ? src : g ? 'original' : null;
   const page = chosen || (v.qs.length || v.xs.length ? 'refined' : 'original');
+  // Original results: the provider asked for, else the one with most
+  if (page === 'original' && !(g && hasData(g))) g = v.groups.filter(hasData).sort((a, b) => resultsIn(b) - resultsIn(a))[0];
+  const onSource = page === 'original' && !!g;
   const arrived = !chosen && page === 'refined' && shownPage === d.query + '|original';
   shownPage = chosen ? '' : d.query + '|' + page;
   document.title = `${onSource ? g.name : PAGES.find(([k]) => k === page)[1]} · ${v.name} - Prepify`;
-  layoutEl().classList.toggle('wide', onSource);
-  $('#report').innerHTML = companyHeadHtml(d, v) + pagesHtml(d, v, page) + (onSource ? '<div id="source-page"></div>' : pageHtml(page, d, v));
-  if (onSource) { $('#panel').innerHTML = ''; renderSourcePage(d, g, v.groups); } else renderPanel(v.name, d);
+  layoutEl().classList.remove('wide');
+  $('#report').innerHTML = companyHeadHtml(d, v) + providersHtml(d, v, onSource ? g.name : null) + pagesHtml(d, v, page) + (onSource ? '<div id="source-page"></div>' : pageHtml(page, d, v));
+  renderPanel(v.name, d);
+  if (onSource) renderSourcePage(d, g);
   wirePage(d, v.name);
   if (arrived) { window.scrollTo(0, 0); playEnter(); }
 }
 
 function pageHtml(page, d, v) {
-  if (page === 'original') return originalHtml(v);
   if (page === 'refined') return refinedHtml(d, v);
-  const html = { brief: briefHtml, practise: practiceHtml, ask: askHtml }[page](d);
+  const html = page !== 'original' && { brief: briefHtml, practise: practiceHtml, ask: askHtml }[page](d);
   return html || emptyPageHtml(page, d, v);
 }
 
@@ -1408,21 +1415,16 @@ function wirePage(d, name) {
   wireAiPanel();
 }
 
-// ----- the header: the company, what has been pulled, and how a running pull is going -----
+// ----- the header: the company and what has been pulled -----
 const pullsOf = (v) => v.groups.map(g => pulls[pullKey(v.name, g.name)] && { name: g.name, ...pulls[pullKey(v.name, g.name)] }).filter(Boolean);
 const readingNow = (v) => pullsOf(v).filter(p => p.status === 'working').map(p => p.name);
 
 function companyHeadHtml(d, v) {
   const withData = v.groups.filter(hasData);
-  const asked = pullsOf(v);
-  const reading = readingNow(v);
-  const act = sourceProblems(v.groups, v.name).act;
   return `<header class="section dash-head company-head" id="dash-head">
       <h2>${esc(v.name)}</h2>
       <div>
         <p class="sub">${withData.length ? `${plural(v.qs.length, 'question')} and ${plural(v.xs.length, 'experience')} from ${plural(withData.length, 'source')}.` : 'Nothing pulled yet.'}</p>
-        ${reading.length ? `<span class="dash-note busy" role="status"><span class="spinner"></span>Reading ${esc(listNames(reading))} ${textBar(asked.length - reading.length, asked.length)} ${asked.length - reading.length} of ${asked.length} done</span>` : ''}
-        ${act.length ? `<span class="dash-note act">${esc(listNames(act.map(x => x.name)))} ${act.length === 1 ? 'needs' : 'need'} you. <a href="${urlFor(d.query, 'original')}" data-nav>Open Original results</a></span>` : ''}
       </div>
       ${withData.length ? '<div class="actions"><button class="btn small" data-pdf="">Download PDF</button></div>' : ''}
     </header>`;
@@ -1437,44 +1439,17 @@ function pagesHtml(d, v, page) {
 // A page with nothing to show yet: why, and the one thing to do about it.
 function emptyPageHtml(page, d, v) {
   const title = PAGES.find(([k]) => k === page)[1];
-  const what = { refined: 'every question and experience appears here, sorted by provider', brief: 'AI can sum up how they interview',
+  const what = { original: 'each one opens here exactly as the site gave it', refined: 'every question and experience appears here, sorted by provider', brief: 'AI can sum up how they interview',
                  practise: 'you can practise answering their questions', ask: 'you can ask anything about them' }[page];
-  const toSources = `<a class="btn primary" href="${urlFor(d.query, 'original')}" data-nav>Open Original results</a>`;
   const pullAll = '<button class="btn primary" type="button" data-pull-all>Pull all sources</button>';
   const [head, text, action] =
-    readingNow(v).length ? ['Reading the sources…', 'Results appear here as soon as the first source has been read.', toSources]
-    : !v.groups.some(hasData) ? ['Nothing pulled yet', `Pull the sources first, then ${what}.`, pullAll]
-    : !v.qs.length && !v.xs.length ? ['No questions or experiences', 'What was pulled has no interview questions or experiences in it.', toSources]
+    readingNow(v).length ? ['Reading the sources…', 'Results appear here as soon as the first provider has been read.', '']
+    : !v.groups.some(hasData) ? ['Nothing pulled yet', `Pull the providers above first, then ${what}.`, '']
+    : !v.qs.length && !v.xs.length ? ['No questions or experiences', 'What was pulled has no interview questions or experiences in it.', '']
     : page === 'practise' && v.qs.length < 2 ? ['Too few questions', 'Practising needs at least two pulled questions.', pullAll]
     : !aiAvailable() ? ['This needs AI assist', 'It runs on your own free Groq key.', '<button class="btn primary" type="button" data-add-groq>Add your Groq key</button>']
     : ['AI assist is off', `Turn it on, then ${what}.`, '<button class="btn primary" type="button" data-ai-turn-on>Turn on AI assist</button>'];
   return `<section class="section" data-live="${page}"><h2>${title}</h2>${emptyHtml(head, text, action)}</section>`;
-}
-
-// ----- Original results: what each provider gave, and everything about pulling -----
-function originalHtml(v) {
-  const sum = (k) => v.groups.reduce((n, g) => n + g[k].length, 0);
-  const total = v.groups.reduce((n, g) => n + resultsIn(g), 0);
-  const prob = sourceProblems(v.groups, v.name);
-  const started = total || pullsOf(v).length;
-  const kinds = [['questions', 'question'], ['experiences', 'experience'], ['reviews', 'review'], ['official', 'official page']]
-    .filter(([k]) => sum(k)).map(([k, word]) => plural(sum(k), word)).join(', ');
-  const notes = [
-    prob.act.length && `<span class="dash-note act">Needs you: ${prob.act.map(x => `${esc(x.name)} (${esc(x.action.toLowerCase())})`).join(', ')}. Click its box; Prepify then runs only that source again.</span>`,
-    prob.missing.length && `<span class="dash-note">${esc(listNames(prob.missing))} ${prob.missing.length === 1 ? 'has' : 'have'} nothing for ${esc(v.name)}.</span>`,
-    prob.retry.length && `<span class="dash-note">${esc(listNames(prob.retry))} didn't finish or found nothing. Retry runs only ${prob.retry.length === 1 ? 'that one' : 'those'}.</span>`
-  ].filter(Boolean).join('');
-  const pullAll = (cls) => `<button class="btn ${cls}" type="button" data-pull-all>Pull all sources</button>`;
-  return `<section class="section" id="original" data-live="original">
-    <h2>Original results ${total ? `<span class="n">${total}</span>` : ''}</h2>
-    ${total ? `<p class="sub">Exactly what each provider gave, before any tidying or merging: ${kinds}. Open a provider to read it.</p>`
-      : started ? '<p class="sub">Each provider can be opened here as soon as it has been read.</p>'
-      : emptyHtml(`See what ${esc(v.name)} asks`, 'Prepify reads the sites below in your own Chrome and opens the sorted results as soon as the first one is in.', pullAll('primary'))}
-    ${notes}
-    <div id="sources">${sourcesHtml(v.groups, v.name)}</div>
-    ${started ? `<div class="actions">${pullAll('')}
-      ${prob.retry.length ? `<button class="btn" type="button" data-retry-failed>Retry ${prob.retry.length === 1 ? esc(prob.retry[0]) : `${prob.retry.length} failed`}</button>` : ''}</div>` : ''}
-  </section>`;
 }
 
 // ----- Refined results: every provider in one clean format, each question once -----
@@ -1726,13 +1701,16 @@ function refreshBoxes() {
   if (!head) return;
   const v = companyView(lastData);
   head.outerHTML = companyHeadHtml(lastData, v);
+  const box = $('#sources');
+  const current = box && box.querySelector('.src-tile.current');
+  if (box) box.outerHTML = providersHtml(lastData, v, current && current.dataset.name);
   const live = $('[data-live]');
   if (live) live.outerHTML = pageHtml(live.dataset.live, lastData, v);
   wirePage(lastData, v.name);
 }
 
-// ----- one source's own page: breadcrumb, source switcher, header, tabs -----
-function renderSourcePage(d, g, groups) {
+// ----- Original results of one provider, exactly as pulled: header, tabs -----
+function renderSourcePage(d, g) {
   const name = companyName(d);
   const s = siteInfo(g.name);
   const counts = {
@@ -1748,17 +1726,6 @@ function renderSourcePage(d, g, groups) {
   const tab = tabs.some(([k]) => k === wanted) ? wanted : tabs[0][0];
 
   $('#source-page').innerHTML = `
-    <nav class="crumbs" aria-label="Breadcrumb">
-      <a class="btn small" href="${urlFor(d.query, 'original')}" data-nav>← All providers</a>
-      <span class="crumb-path"><a href="${urlFor(d.query, 'original')}" data-nav>Original results</a><span aria-hidden="true">›</span><b aria-current="page">${esc(g.name)}</b></span>
-      <nav class="switcher" aria-label="Sources">
-        ${groups.filter(hasData).map(o => `
-          <a class="switch ${o.name === g.name ? 'active' : ''}" href="${urlFor(d.query, o.name)}" data-nav ${o.name === g.name ? 'aria-current="page"' : ''}>
-            <span class="mark tiny" style="--c:${siteInfo(o.name).color}">${esc(siteInfo(o.name).mark)}</span>${esc(o.name)}
-          </a>`).join('')}
-      </nav>
-    </nav>
-
     <header class="section dash-head">
       <h2>${esc(g.name)} <span class="dim">· as pulled</span></h2>
         <p class="sub">${g.official.length
@@ -1777,7 +1744,6 @@ function renderSourcePage(d, g, groups) {
     <div id="tab-body" role="tabpanel"></div>
 
     <div class="page-foot">
-      <a class="btn" href="${urlFor(d.query, 'original')}" data-nav>← All providers</a>
       <button class="btn" id="to-top">Back to top ↑</button>
     </div>`;
 

@@ -254,7 +254,7 @@ function renderJdPage(d) {
   const companyMismatch = d.parsed.company && jd.company && d.parsed.company.toLowerCase() !== jd.company.toLowerCase();
 
   const v = signedIn() && d.parsed.company ? companyView(d) : null;
-  $('#report').innerHTML = (v ? companyHeadHtml(d, v) + pagesHtml(d, v, '') : '') + `
+  $('#report').innerHTML = (v ? companyHeadHtml(d, v) + providersHtml(d, v) + pagesHtml(d, v, '') : '') + `
     <nav class="crumbs" aria-label="Breadcrumb">
       <a class="btn small" href="${urlFor(d.query)}" data-nav>← Back to results</a>
       <span class="crumb-path"><a href="${urlFor(d.query)}" data-nav>${esc(companyName(d) || name)}</a><span aria-hidden="true">›</span><b aria-current="page">Job description</b></span>
@@ -294,7 +294,7 @@ function renderJdPage(d) {
   const js = $('[data-jd-search]');
   if (js) js.onclick = async () => go(await queryFor(jd.company, jd.role), true, 'JD');
   showTab(tab);
-  wirePdf();
+  v ? wirePage(d, v.name) : wirePdf();
 }
 
 const jdList = (items, cls = '') => items && items.length ? `<ul class="jd-list ${cls}">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
