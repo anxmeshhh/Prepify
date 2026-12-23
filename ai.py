@@ -100,7 +100,8 @@ def model_name(model_id=None):
 # ---------- the token budget: AI calls must never use up the provider's daily allowance ----------
 # Groq's free tier gives each model 200,000 tokens a day, separately. Prepify keeps one pool per model:
 #   * "main" (MODEL): the brief, model answers, JD reading, search reading;
-#   * "fast" (FAST_MODEL): question tidying, so it never eats into the main pool and the other way round.
+#   * "fast" (FAST_MODEL): question tidying, so it never eats into the main pool and the other way round;
+#   * "guard" (GUARD_MODEL): the safety check. REQUESTS_PER_DAY normally stops it long before its tokens do.
 # In each pool, Prepify stops well before Groq's limit:
 #   * a daily budget for the whole server and one per signed-in user;
 #   * every call reserves its worst case (prompt + reply allowance) before it is sent, and the actual
@@ -112,16 +113,22 @@ DAILY_TOKENS = int(os.environ.get('PREPIFY_AI_DAILY_TOKENS', '160000') or 160000
 USER_DAILY_TOKENS = int(os.environ.get('PREPIFY_AI_USER_DAILY_TOKENS', '50000') or 50000)
 FAST_DAILY_TOKENS = int(os.environ.get('PREPIFY_AI_FAST_DAILY_TOKENS', '160000') or 160000)
 FAST_USER_DAILY_TOKENS = int(os.environ.get('PREPIFY_AI_FAST_USER_DAILY_TOKENS', '80000') or 80000)
+GUARD_DAILY_TOKENS = 160000
+POOLS = ('main', 'fast', 'guard')
 BACKGROUND_FLOOR = 0.4
 USAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.prepify-usage.json')   # app.py moves it
 
 
 def _limits(pool):
     """(server budget, per-user budget) for a pool, read at call time so tests and .env changes apply."""
+    if pool == 'guard':
+        return GUARD_DAILY_TOKENS, GUARD_DAILY_TOKENS
     return (FAST_DAILY_TOKENS, FAST_USER_DAILY_TOKENS) if pool == 'fast' else (DAILY_TOKENS, USER_DAILY_TOKENS)
 
 
 def pool_of(model):
+    if model and model == GUARD_MODEL and model not in (MODEL, FAST_MODEL):
+        return 'guard'
     return 'fast' if model and model == FAST_MODEL and FAST_MODEL != MODEL else 'main'
 
 
@@ -157,14 +164,14 @@ def _today():
                                for k, u in saved.get('users', {}).items()}}
         _ledger.clear()
         _ledger.update(saved)
-        for pool in ('main', 'fast'):
+        for pool in POOLS:
             p = _ledger['pools'].setdefault(pool, _blank_pool())
             p.setdefault('tokens', 0)
             p.setdefault('exhausted', False)
             p['reserved'] = 0
         _ledger.setdefault('calls', {})            # model -> HTTP requests sent today, retries included
         for u in _ledger['users'].values():
-            for pool in ('main', 'fast'):
+            for pool in POOLS:
                 up = u.setdefault('pools', {}).setdefault(pool, {'tokens': 0})
                 up['reserved'] = 0
     return _ledger
@@ -186,7 +193,7 @@ def _save():
 
 def _user(led, email):
     return led['users'].setdefault(_ukey(email), {'requests': 0, 'pools': {
-        'main': {'tokens': 0, 'reserved': 0}, 'fast': {'tokens': 0, 'reserved': 0}}})
+        pool: {'tokens': 0, 'reserved': 0} for pool in POOLS}})
 
 
 def _left(led, pool, u=None):
@@ -358,8 +365,7 @@ def _post(body, timeout=120):
         if r.status_code == 429 and attempt < 3:
             message = _error_message(r)
             if re.search(r'per day|\bTPD\b|\bRPD\b', message):
-                if body.get('model') in (MODEL, FAST_MODEL):   # Prompt Guard's own daily limit doesn't stop either pool
-                    _mark_exhausted(pool_of(body.get('model')))
+                _mark_exhausted(pool_of(body.get('model')))
                 _no_more_requests(body.get('model'))
                 raise AILimit('The daily AI allowance on this Groq key is used up. AI assist is back tomorrow.')
             pause(_retry_after(r))
@@ -410,6 +416,22 @@ def _tokens(text):
     return int(len(text) / 3.6) + 1        # a cautious estimate (JSON and code split into many tokens)
 
 
+def _metered(body, worst, timeout=120):
+    """_post inside the token ledger: hold the worst case, then record what was really used."""
+    pool = pool_of(body['model'])
+    email = _reserve(worst, pool)
+    used = 0
+    try:
+        data = _post(body, timeout)
+        used = int((data.get('usage') or {}).get('total_tokens') or worst)
+        return data
+    except AISpent:
+        used = worst
+        raise
+    finally:
+        _settle(email, worst, used, pool)
+
+
 def _call(system, content, schema, effort='low', max_tokens=6000, model=None):
     """One request whose reply is JSON matching `schema` (strict structured output)."""
     prompt = system + content
@@ -426,20 +448,13 @@ def _call(system, content, schema, effort='low', max_tokens=6000, model=None):
         'max_completion_tokens': reply,
     }
     worst = _tokens(prompt) + reply + 100
-    pool = pool_of(body['model'])
     for attempt in range(2):
-        email = _reserve(worst, pool)
-        used = 0
         try:
-            data = _post(body)
-            used = int((data.get('usage') or {}).get('total_tokens') or worst)
+            data = _metered(body, worst)
             break
-        except AISpent as e:
-            used = worst
-            if attempt or not isinstance(e, AIBadReply):      # a reply out of format is asked for once more
+        except AIBadReply:                     # a reply out of format is asked for once more
+            if attempt:
                 raise
-        finally:
-            _settle(email, worst, used, pool)
     choice = (data.get('choices') or [{}])[0]
     if choice.get('finish_reason') == 'length':
         raise AIError('The AI reply was too long and got cut off. Try with less text.')
@@ -466,14 +481,15 @@ def _plain(v):
 
 # ---------- screening for prompt injection (Llama Prompt Guard 2) ----------
 GUARD_CHARS = 1500           # Prompt Guard reads up to 512 tokens
+GUARD_WORST = 600            # those plus its one-number reply
 
 
 def _guard_score(text):
-    data = _post({'model': GUARD_MODEL, 'messages': [{'role': 'user', 'content': text[:GUARD_CHARS]}]}, timeout=30)
+    data = _metered({'model': GUARD_MODEL, 'messages': [{'role': 'user', 'content': text[:GUARD_CHARS]}]}, GUARD_WORST, timeout=30)
     try:
-        return float(((data.get('choices') or [{}])[0].get('message') or {}).get('content') or 0)
+        return float(((data.get('choices') or [{}])[0].get('message') or {}).get('content'))
     except (TypeError, ValueError):
-        raise AIError("The safety check's reply couldn't be read.")
+        raise AIError("Its reply couldn't be read. Try again.")
 
 
 _verdicts = {}               # hash of a piece of text -> was it flagged? Text already screened costs no request
@@ -520,8 +536,8 @@ def _check_guard_room(needed):
 
 def screen(texts):
     """Indexes of texts that look like attempts to instruct the AI. Short texts are screened together, and text
-    screened before isn't sent again. When the guard is out of requests this raises AILimit, so nothing goes to
-    the AI unscreened; if the guard itself has a problem, nothing more is flagged."""
+    screened before isn't sent again. When the guard is out of requests or doesn't work this raises, so nothing
+    goes to the AI unscreened."""
     if not GUARD_MODEL or not texts:
         return set()
     flagged = set()
@@ -548,8 +564,8 @@ def screen(texts):
             _screen_group(g, flagged)
     except (AIUnavailable, AILimit):
         raise
-    except AIError:
-        return flagged                    # guard unavailable: the main model's instructions still apply
+    except AIError as e:
+        raise AIError(f"The AI safety check didn't work, so this wasn't sent to the AI. {e}")
     return flagged
 
 

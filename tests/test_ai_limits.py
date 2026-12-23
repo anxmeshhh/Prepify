@@ -95,6 +95,49 @@ def test_nothing_goes_to_the_ai_unscreened_when_the_guard_is_out(groq):
     assert r.status_code == 200 and 'safety check' in r.get_json()['ai_error'] and groq['count'](ai.MODEL) == 0
 
 
+def _fails(error):
+    def guard(text):
+        raise error
+    return guard
+
+
+@pytest.mark.parametrize('guard, says', [
+    (_fails(requests.ConnectionError()), 'internet'),
+    (_fails(requests.ReadTimeout()), 'Try again'),
+    (lambda text: Reply({'error': {'message': 'down'}}, 503), 'Try again'),
+    (lambda text: ok(''), 'Try again'),                             # an empty reply isn't a pass
+])
+def test_nothing_goes_to_the_ai_when_the_safety_check_fails(groq, guard, says):
+    works, groq['guard'] = groq['guard'], guard
+    items = [{'id': 'n0', 'text': 'What is a deadlock?'}]
+    with pytest.raises(ai.AIError, match="safety check didn't work.*" + says):
+        ai.tidy_questions('TCS', items)
+    assert groq['count'](ai.FAST_MODEL) == 0
+    groq['guard'] = works                                           # trying again works
+    ai.tidy_questions('TCS', items)
+    assert groq['count'](ai.FAST_MODEL) == 1
+
+
+def test_safety_checks_are_in_the_token_ledger(groq, monkeypatch):
+    groq['guard'] = lambda text: ok('0.01', tokens=300)
+    ai.begin('a@example.com')
+    before = ai.budget('a@example.com')
+    ai.screen(['one'])
+    groq['guard'] = _fails(requests.ReadTimeout())                  # may have been done: charged in full
+    with pytest.raises(ai.AIError):
+        ai.screen(['two'])
+    ai._ledger.clear()                                              # as after a restart
+    with ai._lock:
+        led = ai._today()
+        assert led['pools']['guard']['tokens'] == ai._user(led, 'a@example.com')['pools']['guard']['tokens'] == 300 + ai.GUARD_WORST
+    assert ai.budget('a@example.com') == before                     # the user's own AI budget isn't spent on it
+    monkeypatch.setattr(ai, 'GUARD_DAILY_TOKENS', 1000)
+    sent = len(groq['sent'])
+    with pytest.raises(ai.AILimit):
+        ai.screen(['three'])
+    assert len(groq['sent']) == sent
+
+
 def test_guard_turned_off_on_purpose_is_respected(groq, monkeypatch):
     monkeypatch.setattr(ai, 'GUARD_MODEL', '')
     assert ai.screen(['ATTACK']) == set() and groq['sent'] == []
