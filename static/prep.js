@@ -13,7 +13,7 @@ const costLabel = (n) => `~${fmtTokens(n)} tokens`;
 
 function aiEntry() {
   const k = aiCompanyKey();
-  const c = k && store.companies[k];
+  const c = k && own(store.companies, k);
   if (!c) return null;
   c.ai = c.ai || { tags: {} };
   return c;
@@ -91,7 +91,7 @@ function briefHtml(d) {
       <h2>Company brief</h2>
       <p class="sub">How ${esc(name)} interviews, summarised by AI from the ${plural(counts.x, 'experience')} and
         ${plural(counts.q, 'question')} you pulled, with a source on every point.</p>
-      ${aiActionButton('data-brief-make', 'Write the brief', AI_COST.brief)}
+      <div class="actions">${aiActionButton('data-brief-make', 'Write the brief', AI_COST.brief)}</div>
     </section>`;
   }
   const a = b.data;
@@ -101,10 +101,7 @@ function briefHtml(d) {
   }).join('');
   const stale = counts.x !== b.counts.x || counts.q !== b.counts.q;
   return `<section class="section brief" id="brief">
-    <div class="section-head">
-      <h2>Company brief <span class="tag ai">AI</span></h2>
-      <button class="btn small" type="button" data-pdf="BRIEF">Download brief PDF</button>
-    </div>
+    <h2>Company brief <span class="tag ai">AI</span></h2>
     ${a.overview ? `<p class="brief-overview">${esc(a.overview)}</p>` : ''}
     <div class="brief-grid">
       ${a.process.length ? `<div class="jd-card"><h3>How the process usually goes</h3>
@@ -116,7 +113,9 @@ function briefHtml(d) {
       <ul class="jd-list brief-list">${a.tips.map(p => `<li>${esc(p.tip)} ${cite(p.sources)}</li>`).join('')}</ul>` : ''}
     <p class="brief-foot">${a.caveat ? esc(a.caveat) + ' ' : ''}Written by ${esc(a.model_name || 'AI')} on ${fmtDate(b.at)} from
       ${plural(a.based_on.experiences, 'experience')} and ${plural(a.based_on.questions, 'question')}. Click a source code to open it.
-      ${stale ? `<span class="brief-stale">New data has been pulled since.</span> ${aiActionButton('data-brief-make', 'Update the brief', AI_COST.brief, 'linkbtn accent')}` : ''}</p>
+      ${stale ? '<span class="brief-stale">New data has been pulled since.</span>' : ''}</p>
+    <div class="actions"><button class="btn small" type="button" data-pdf="BRIEF">Download brief PDF</button>
+      ${stale ? aiActionButton('data-brief-make', 'Update the brief', AI_COST.brief, 'btn small') : ''}</div>
   </section>`;
 }
 
@@ -154,12 +153,12 @@ function wireBrief(d) {
 // =====================================================================================================
 function aiAnswerFor(q) {
   const c = aiEntry();
-  return c && c.ai.answers ? c.ai.answers[qKey(q)] : null;
+  return c ? own(c.ai.answers, qKey(q)) : null;
 }
 
-function aiAnswerHtml(a, site) {
+function aiAnswerHtml(a) {
   return `<div class="answer ai-answer">
-    <div class="a-label">AI-written model answer · not from ${esc(site || 'the source')}</div>
+    <div class="a-label">AI-written model answer · not from a source</div>
     ${richText(a.answer)}
     ${a.code ? `<pre class="code">${esc(a.code)}</pre>` : ''}
     ${(a.key_points || []).length || (a.follow_ups || []).length ? `<details class="ai-more"><summary>What the interviewer listens for</summary>
@@ -170,11 +169,11 @@ function aiAnswerHtml(a, site) {
 }
 
 // Under a question card with no answer: the AI answer if there is one, or the button to write it.
-function aiAnswerBlock(q, site) {
+function aiAnswerBlock(q) {
   const a = aiAnswerFor(q);
-  if (a) return aiAnswerHtml(a, site);
+  if (a) return aiAnswerHtml(a);
   return aiActionButton(`data-ai-answer="${esc(qKey(q))}" data-q="${esc(q.text)}"`, 'Write a model answer',
-                        AI_COST.answerBase + AI_COST.answer, 'linkbtn accent');
+                        AI_COST.answerBase + AI_COST.answer, 'btn small');
 }
 
 // "Write answers for the unanswered ones", five at a time.
@@ -243,7 +242,7 @@ function resumeCoachHtml() {
       <p class="sub">Talking points for each skill you share with the JD, interview stories built from your own experience,
         sharper resume lines, and an honest plan for the gaps.</p>
       <p class="coach-privacy">This sends your resume and the JD's skills to ${esc(aiProvider())} once. The result is saved with your job description in this browser.</p>
-      ${aiActionButton('data-coach-make', 'Get the deeper match', AI_COST.resume, 'btn primary')}
+      <div class="actions">${aiActionButton('data-coach-make', 'Get the deeper match', AI_COST.resume)}</div>
     </section>`;
   }
   const a = r.data;
@@ -266,7 +265,8 @@ function resumeCoachHtml() {
     ${a.gaps.length ? `<h3 class="brief-h">Plan for the gaps</h3>
       <div class="plan-list">${a.gaps.map(g => `<div class="gap-card"><b>${esc(g.skill)}</b><span>${esc(g.plan)}</span></div>`).join('')}</div>` : ''}
     <p class="brief-foot">Written by ${esc(a.model_name || 'AI')} on ${fmtDate(r.at)} from your resume. Quotes are checked against your resume.
-      ${stale ? `<span class="brief-stale">Your resume or JD changed since.</span> ${aiActionButton('data-coach-make', 'Run it again', AI_COST.resume, 'linkbtn accent')}` : ''}</p>
+      ${stale ? '<span class="brief-stale">Your resume or JD changed since.</span>' : ''}</p>
+    ${stale ? `<div class="actions">${aiActionButton('data-coach-make', 'Run it again', AI_COST.resume, 'btn small')}</div>` : ''}
   </section>`;
 }
 
@@ -392,7 +392,7 @@ function scheduleHtml(d) {
       <label>Interview date<input type="date" id="sched-date" name="interview-date" autocomplete="off" min="${minDate}" value="${esc(s.date || '')}" required /></label>
       <label>Hours a day<select id="sched-hours" name="hours">${[1, 2, 3, 4, 5, 6].map(h => `<option ${+(s.hours || 2) === h ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
       <button class="btn small primary" type="submit">${sch ? 'Update schedule' : 'Make schedule'}</button>
-      ${sch ? '<button class="linkbtn danger" type="button" data-sched-clear>Remove</button>' : ''}
+      ${sch ? '<button class="btn small danger" type="button" data-sched-clear>Remove</button>' : ''}
     </form>
     ${body}
   </section>`;

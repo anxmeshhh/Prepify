@@ -21,34 +21,10 @@ function jdNow() {
 }
 
 // ---------- matching text against the JD's skills ----------
-const RX_CACHE = new Map();
-function rxFor(pattern) {
-  if (!RX_CACHE.has(pattern)) {
-    try { RX_CACHE.set(pattern, new RegExp(pattern, 'i')); } catch (e) { RX_CACHE.set(pattern, /(?!)/); }
-  }
-  return RX_CACHE.get(pattern);
-}
-
 function jdSkillsIn(text) {
   const jd = jdNow();
   if (!jd || !text) return [];
   return jd.analysis.skills.filter(s => rxFor(s.pattern).test(text)).map(s => s.name);
-}
-
-// every pulled question for the company (Q&A lists and questions inside experiences), once each
-function pulledQuestions(d) {
-  if (!d) return [];
-  const seen = new Map();
-  const add = (q, source, url) => {
-    if (!q || !q.text) return;
-    const k = qKey(q);
-    const have = seen.get(k);
-    if (have) { have.sources.add(source); return; }
-    seen.set(k, { text: q.text, answers: q.answers || [], sources: new Set([source]), url });
-  };
-  (d.questions || []).forEach(q => add(q, q.source, q.url));
-  (d.experiences || []).forEach(x => (x.questions || []).forEach(q => add(q, x.source, x.url)));
-  return [...seen.values()];
 }
 
 function skillCoverage(d) {
@@ -131,9 +107,9 @@ function openJdModal(step = 'input') {
       ${aiJdNoteHtml()}
 
       <div class="form-error hidden" id="jd-error" role="alert"></div>
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" type="submit" id="jd-go">Analyse</button>
-        <button class="linkbtn" type="button" data-jd-close>Cancel</button>
+        <button class="btn small" type="button" data-jd-close>Cancel</button>
       </div>
     </form>`;
   const showName = (input, label) => input.onchange = () => {
@@ -211,7 +187,7 @@ function renderJdConfirm(el) {
     <form class="modal-box jd-box" id="jd-confirm">
       <h2 id="jd-title">Job description read</h2>
       <p class="modal-sub">Found <b>${plural(a.skills.length, 'skill')}</b> (${req} required) and
-        <b>${plural(a.rounds.length, 'likely round')}</b>${a.resume ? `, and your resume covers <b>${a.resume.score ?? 0}%</b> of the required skills` : ''}.
+        <b>${plural(a.rounds.length, 'likely round')}</b>${a.resume && a.resume.score !== null ? `, and your resume covers <b>${a.resume.score}%</b> of the required and expected skills` : ''}.
         Check the company and role so Prepify can pull the right interviews.</p>
       <div class="field two">
         <label>Company<input id="jd-company" name="company" autocomplete="organization" spellcheck="false" value="${esc(a.company || '')}" placeholder="For example Razorpay…" required /></label>
@@ -220,9 +196,9 @@ function renderJdConfirm(el) {
       ${a.company_source === 'mentioned' ? '<p class="note">The company was guessed from names mentioned in the JD. Please check it.</p>' : ''}
       ${a.ai ? `<p class="note">Read with AI assist (${esc(a.ai.model_name || a.ai.model)}).</p>` : ''}
       <div class="form-error hidden" id="jd-error" role="alert"></div>
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" type="submit">Show the analysis</button>
-        <button class="linkbtn" type="button" data-jd-back>Change the JD</button>
+        <button class="btn small" type="button" data-jd-back>Change the JD</button>
       </div>
     </form>`;
   el.querySelector('[data-jd-back]').onclick = () => openJdModal('input');
@@ -266,37 +242,35 @@ function renderJdPage(d) {
   understoodLine(d.parsed);
   const name = jd.company || a.company || companyName(d) || 'this company';
   const cover = skillCoverage(d);
-  const qs = pulledQuestions(d);
+  const qs = curateQuestions(d);
   const matched = qs.filter(q => jdSkillsIn(q.text).length);
   const prog = planProgress(d);
   const counts = {
     overview: null, skills: a.skills.length, rounds: a.rounds.length, plan: prog.total ? `${prog.done}/${prog.total}` : null,
-    matches: matched.length, resume: a.resume ? `${a.resume.score ?? 0}%` : null, ask: a.ask.length
+    matches: matched.length, resume: a.resume && a.resume.score !== null ? `${a.resume.score}%` : null, ask: a.ask.length
   };
   const wanted = new URLSearchParams(location.search).get('tab');
   const tab = JD_TABS.some(([k]) => k === wanted) ? wanted : 'overview';
   const companyMismatch = d.parsed.company && jd.company && d.parsed.company.toLowerCase() !== jd.company.toLowerCase();
 
-  $('#report').innerHTML = `
+  const v = signedIn() && d.parsed.company ? companyView(d) : null;
+  $('#report').innerHTML = (v ? companyHeadHtml(d, v) + providersHtml(d, v) + pagesHtml(d, v, '') : '') + `
     <nav class="crumbs" aria-label="Breadcrumb">
       <a class="btn small" href="${urlFor(d.query)}" data-nav>← Back to results</a>
-      <span class="crumb-path"><a class="linkbtn" href="${urlFor(d.query)}" data-nav>${esc(companyName(d) || name)}</a><span aria-hidden="true">›</span><b aria-current="page">Job description</b></span>
+      <span class="crumb-path"><a href="${urlFor(d.query)}" data-nav>${esc(companyName(d) || name)}</a><span aria-hidden="true">›</span><b aria-current="page">Job description</b></span>
     </nav>
 
-    <header class="source-hero">
-      <span class="mark big" style="--c:var(--purple)">JD</span>
-      <div class="hero-text">
-        <h1>${esc(jd.role || a.title || 'Job description')} <span class="dim">· ${esc(name)}</span></h1>
-        <div class="sub">${[a.seniority, a.experience && a.experience.label, a.facts.work_mode, (a.facts.locations || []).join(', ')]
-          .filter(Boolean).map(esc).join(' · ') || 'Analysed job description'} · added ${fmtDate(jd.created_at)}${a.ai ? ' · read with AI' : ''}</div>
-      </div>
-      <div class="head-actions">
-        <button class="btn primary" data-pdf="JD">Download PDF</button>
+    <header class="section dash-head">
+        <h2>${esc(jd.role || a.title || 'Job description')} <span class="dim">· ${esc(name)}</span></h2>
+        <p class="sub">${[a.seniority, a.experience && a.experience.label, a.facts.work_mode, (a.facts.locations || []).join(', ')]
+          .filter(Boolean).map(esc).join(' · ') || 'Analysed job description'} · added ${fmtDate(jd.created_at)}${a.ai ? ' · read with AI' : ''}</p>
+      <div class="actions">
+        <button class="btn primary" data-pdf="JD">Download JD PDF</button>
         <button class="btn" data-jd-replace>Replace JD</button>
       </div>
     </header>
     ${companyMismatch ? `<div class="notice">This JD is for <b>${esc(jd.company)}</b>, but you're looking at ${esc(d.parsed.company)}.
-      <button class="linkbtn accent" data-jd-search>Search ${esc(jd.company)} instead</button></div>` : ''}
+      <button class="btn small" data-jd-search>Search ${esc(jd.company)} instead</button></div>` : ''}
 
     <nav class="tabs" role="tablist">
       ${JD_TABS.map(([k, label]) => `<button class="tab ${k === tab ? 'active' : ''}" role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}${counts[k] !== null && counts[k] !== undefined ? `<span>${esc(counts[k])}</span>` : ''}</button>`).join('')}
@@ -305,26 +279,26 @@ function renderJdPage(d) {
 
     <div class="page-foot">
       <a class="btn" href="${urlFor(d.query)}" data-nav>← Back to results</a>
-      <button class="linkbtn" id="to-top">Back to top ↑</button>
+      <button class="btn" id="to-top">Back to top ↑</button>
     </div>`;
 
   const showTab = (k) => {
-    $$('.tabs .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === k); t.setAttribute('aria-selected', t.dataset.tab === k); });
+    markTab(k);
     history.replaceState({ q: d.query, src: 'JD', tab: k }, '', urlFor(d.query, 'JD', k));
     $('#tab-body').innerHTML = jdTabBody(k, d, { cover, qs, matched });
     wireJdTab(k, d);
   };
-  $$('.tabs .tab').forEach(t => t.onclick = () => showTab(t.dataset.tab));
-  $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  $$('[role="tablist"] .tab').forEach(t => t.onclick = () => showTab(t.dataset.tab));
+  $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: lessMotion() ? 'auto' : 'smooth' });
   $('[data-jd-replace]').onclick = () => openJdModal('input');
   const js = $('[data-jd-search]');
   if (js) js.onclick = async () => go(await queryFor(jd.company, jd.role), true, 'JD');
   showTab(tab);
-  wirePdf();
+  v ? wirePage(d, v.name) : wirePdf();
 }
 
 const jdList = (items, cls = '') => items && items.length ? `<ul class="jd-list ${cls}">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
-const levelTag = (lvl) => `<span class="tag lvl-${lvl}">${JD_LEVEL[lvl] || lvl}</span>`;
+const levelTag = (lvl) => `<span class="tag lvl-${esc(lvl)}">${esc(JD_LEVEL[lvl] || lvl)}</span>`;
 
 function jdTabBody(k, d, ctx) {
   const jd = jdNow();
@@ -343,13 +317,13 @@ function jdTabBody(k, d, ctx) {
     const req = a.skills.filter(s => s.level === 'required' && s.category !== 'Soft skills');
     return `
       <div class="jd-grid">
-        <section class="jd-card">
-          <h3>At a glance</h3>
+        <section class="section">
+          <h2>At a glance</h2>
           <dl class="facts">${facts.map(([kk, v]) => `<dt>${esc(kk)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
           ${a.experience && a.experience.evidence ? `<p class="evidence">“${esc(a.experience.evidence)}”</p>` : ''}
         </section>
-        <section class="jd-card">
-          <h3>What to focus on</h3>
+        <section class="section">
+          <h2>What to focus on</h2>
           <p class="sub">The required skills, most mentioned first.</p>
           <div class="chips static">${req.slice(0, 12).map(s => `<span class="chip-btn">${esc(s.name)}${s.mentions > 1 ? ` <span>×${s.mentions}</span>` : ''}</span>`).join('') || '<span class="muted">No specific technical skills found.</span>'}</div>
           <h3 class="mt">Likely rounds</h3>
@@ -380,7 +354,7 @@ function jdTabBody(k, d, ctx) {
           <h2>${esc(cat)}</h2>
           <div class="skill-grid">${skills.map(s => {
             const n = (ctx.cover[s.name] || []).length;
-            return `<article class="skill-card" data-level="${s.level}">
+            return `<article class="skill-card" data-level="${esc(s.level)}">
               <header><b>${esc(s.name)}</b>${levelTag(s.level)}</header>
               <div class="skill-meta">${s.mentions ? `Mentioned ${s.mentions === 1 ? 'once' : s.mentions + ' times'} in the JD` : 'Not in the JD'}${n ? ` · <span class="good">asked in ${plural(n, 'pulled question')}</span>` : ''}</div>
               ${s.evidence ? `<p class="evidence">“${esc(s.evidence)}”</p>` : ''}
@@ -391,14 +365,10 @@ function jdTabBody(k, d, ctx) {
   }
 
   if (k === 'rounds') {
-    const reported = {};
-    (d.experiences || []).forEach(x => (x.rounds || []).forEach(r => {
-      const n = sentence((r.name || '').replace(/^round\s*\d+\s*[:\-–]?\s*/i, '').trim());
-      if (n && n.length < 60) reported[n] = (reported[n] || 0) + 1;
-    }));
-    const rep = Object.entries(reported).sort((x, y) => y[1] - x[1]).slice(0, 8);
+    const reported = processSummary(d);
     return `
-      <p class="sub">Predicted from the JD's role, seniority and skills, not reported by candidates. ${rep.length ? 'What candidates actually reported is further down.' : ''}</p>
+      <section class="section"><h2>Likely rounds <span class="n">${a.rounds.length}</span></h2>
+      <p class="sub">Predicted from the JD's role, seniority and skills, not reported by candidates. ${reported.based ? 'What candidates actually reported is further down.' : ''}</p>
       ${a.process && a.process.length ? `<div class="notice"><b>The JD describes the process:</b> ${esc(a.process.join(' '))}</div>` : ''}
       <ol class="round-list">${a.rounds.map((r, i) => `
         <li class="round-card">
@@ -408,10 +378,8 @@ function jdTabBody(k, d, ctx) {
             <p class="why">${esc(r.why)}</p>
             <ul class="jd-list">${r.focus.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
           </div>
-        </li>`).join('')}</ol>
-      ${rep.length ? `<section class="section"><h2>Rounds candidates reported at ${esc(companyName(d))}</h2>
-        <p class="sub">From the interview experiences you pulled.</p>
-        <div class="chips static">${rep.map(([n, c]) => `<span class="chip-btn">${esc(n)} <span>${c}</span></span>`).join('')}</div></section>` : ''}`;
+        </li>`).join('')}</ol></section>
+      ${reported.based ? processHtml(reported, `Rounds candidates reported at ${esc(companyName(d))}`) : ''}`;
   }
 
   if (k === 'plan') {
@@ -419,12 +387,13 @@ function jdTabBody(k, d, ctx) {
     const prog = planProgress(d);
     const pct = prog.total ? Math.round(100 * prog.done / prog.total) : 0;
     return `
+      <section class="section"><h2>Progress</h2>
+      <p class="sub">Ordered by what the JD stresses and what candidates were actually asked. Tick topics off as you go; ${signedIn() ? 'your progress is saved' : 'as a guest, your progress is gone when you close this tab'}.</p>
       <div class="plan-progress">
         <div class="bar"><span style="width:${pct}%"></span></div>
         <span><b>${prog.done}</b> of ${plural(prog.total, 'topic')} done</span>
-        ${prog.done ? '<button class="linkbtn danger" data-plan-reset>Reset</button>' : ''}
-      </div>
-      <p class="sub">Ordered by what the JD stresses and what candidates were actually asked. Tick topics off as you go; ${signedIn() ? 'your progress is saved' : 'as a guest, your progress is gone when you close this tab'}.</p>
+        ${prog.done ? '<button class="btn small danger" data-plan-reset>Reset</button>' : ''}
+      </div></section>
       ${scheduleHtml(d)}
       ${tiers.map(([tier, items]) => `
         <section class="section">
@@ -460,9 +429,8 @@ function jdTabBody(k, d, ctx) {
 
   if (k === 'matches') {
     if (!ctx.qs.length) {
-      return `<div class="empty"><h3>No interview questions pulled yet</h3>
-        Pull ${esc(companyName(d) || 'the company')}'s sources and Prepify will show which reported questions touch this JD's skills.
-        <div><button class="btn primary" data-jd-pull>${signedIn() ? 'Pull all sources' : 'Sign in to pull sources'}</button></div></div>`;
+      return emptyHtml('No interview questions pulled yet', `Pull ${esc(companyName(d) || 'the company')}'s sources and Prepify will show which reported questions touch this JD's skills.`,
+        `<button class="btn primary" data-jd-pull>${signedIn() ? 'Pull all sources' : 'Sign in to pull sources'}</button>`);
     }
     const groups = {};
     ctx.matched.forEach(q => jdSkillsIn(q.text).forEach(sn => (groups[sn] = groups[sn] || []).push(q)));
@@ -472,40 +440,35 @@ function jdTabBody(k, d, ctx) {
         Questions that touch several skills appear under each.</p>
       ${order.length ? order.map(sn => `
         <section class="section">
-          <h2>${esc(sn)} <span class="dim">· ${groups[sn].length}</span></h2>
-          <div class="qa-list">${groups[sn].map((q, i) => `
-            <article class="qa-card">
-              <div class="qa-q"><span class="qnum">Q${i + 1}</span><span>${esc(q.text)}</span></div>
-              <div class="qa-tags">${[...q.sources].map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>
-              ${q.answers[0] ? `<div class="answer"><div class="a-label">Answer</div>${richText(q.answers[0])}</div>` : ''}
-              ${practiceLinks(q)}
-            </article>`).join('')}</div>
-        </section>`).join('') : '<div class="empty"><h3>No overlap yet</h3>None of the pulled questions mention this JD\'s skills. The prep plan has practice questions for each skill.</div>'}`;
+          <h2>${esc(sn)} <span class="n">${groups[sn].length}</span></h2>
+          <div class="qa-list">${groups[sn].map((q, i) => qaCard(q, i)).join('')}</div>
+        </section>`).join('') : emptyHtml('No overlap yet', "None of the pulled questions mention this JD's skills. The prep plan has practice questions for each skill.")}`;
   }
 
   if (k === 'resume') {
     const r = a.resume;
     if (!r) {
-      return `<div class="empty"><h3>Add your resume to see the gaps</h3>
-        Prepify checks which of the JD's skills your resume shows, which are missing, and what to prepare for each.
-        <div><button class="btn primary" data-jd-resume>Add resume</button></div></div>`;
+      return emptyHtml('Add your resume to see the gaps', "Prepify checks which of the JD's skills your resume shows, which are missing, and what to prepare for each.",
+        '<button class="btn primary" data-jd-resume>Add resume</button>');
     }
     const pill = (n, cls) => `<span class="chip-btn ${cls || ''}">${esc(n)}</span>`;
     return `
       <div class="jd-grid">
-        <section class="jd-card score-card">
-          <div class="score ${r.score >= 70 ? 'good' : r.score >= 40 ? 'mid' : 'low'}">${r.score ?? 0}<small>%</small></div>
-          <p>of the required skills appear on your resume.</p>
+        <section class="section"><h2>Resume match</h2>
+          ${r.score === null ? "<p>This JD doesn't state required skills, so there is no score.</p>"
+            : `<div class="score ${r.score >= 70 ? 'good' : r.score >= 40 ? 'mid' : 'low'}">${r.score}<small>%</small></div>
+          <p>of the required and expected skills appear on your resume.</p>`}
           <p class="note">A keyword check, not a judgement: if you have a skill but it isn't on your resume, add it.</p>
+          <div class="actions"><button class="btn small" data-jd-resume>Update resume</button></div>
         </section>
-        <section class="jd-card">
-          <h3>On your resume</h3>
+        <section class="section">
+          <h2>On your resume</h2>
           <div class="chips static">${r.matched.map(n => pill(n, 'ok')).join('') || '<span class="muted">None of the JD\'s skills.</span>'}</div>
           ${r.extra.length ? `<h3 class="mt">Also on your resume</h3><div class="chips static">${r.extra.map(n => pill(n)).join('')}</div>` : ''}
         </section>
       </div>
       ${r.missing_required.length ? `<section class="section">
-        <h2>Required but missing</h2>
+        <h2>Required or expected, but missing</h2>
         <p class="sub">Expect questions on these. Either prepare the basics or have an honest answer about adjacent experience.</p>
         <div class="plan-list">${r.missing_required.map(n => {
           const s = a.skills.find(x => x.name === n) || { topics: [] };
@@ -516,7 +479,6 @@ function jdTabBody(k, d, ctx) {
       ${r.matched.length && !(jdNow().aiResume) ? `<section class="section"><h2>Talking points</h2>
         <p class="sub">For each skill you share with the JD, prepare one concrete example: what you built, the decision you made and the result.</p>
         ${jdList(r.matched.slice(0, 8).map(n => `${n}: where did you use it, and what would you do differently now?`))}</section>` : ''}
-      <button class="btn" data-jd-resume>Update resume</button>
       ${resumeCoachHtml()}`;
   }
 
@@ -582,47 +544,34 @@ function wireJdTab(k, d) {
 }
 
 // ---------- small pieces used by the results pages ----------
-function jdBanner(d) {
-  const jd = jdNow();
-  if (!jd) return '';            // the offer to add one is in the side panel
-  const a = jd.analysis;
-  const qs = pulledQuestions(d);
-  const matched = qs.filter(q => jdSkillsIn(q.text).length).length;
-  const prog = planProgress(d);
-  return `<a class="jd-banner" href="${urlFor(d.query, 'JD')}" data-nav>
-      <span class="mark" style="--c:var(--purple)">JD</span>
-      <span class="jd-banner-text">
-        <b>${esc(jd.role || a.title || 'Job description')}${jd.company ? ` · ${esc(jd.company)}` : ''}</b>
-        <span>${plural(a.skills.filter(s => s.level === 'required').length, 'required skill')} · ${plural(a.rounds.length, 'likely round')}
-          ${qs.length ? ` · ${matched} of ${plural(qs.length, 'pulled question')} match` : ''}${prog.total ? ` · plan ${prog.done}/${prog.total}` : ''}${a.resume ? ` · resume ${a.resume.score ?? 0}%` : ''}</span>
-      </span>
-      <span class="glance-open">Open analysis →</span>
-    </a>`;
-}
-
-function wireJdBanner(d) {
-  $$('[data-jd-add]').forEach(b => b.onclick = () => openJdModal('input'));
-  $$('[data-jd-open]').forEach(b => b.onclick = () => { go(d.query, true, 'JD'); window.scrollTo(0, 0); });
-}
-
-function jdPanelHtml() {
+// The job description's box in the side panel: how it lines up with what was pulled, and its actions.
+function jdPanelHtml(d) {
   const jd = jdNow();
   if (!jd) return `
-    <div class="panel-sep"></div>
-    <h3>Job description</h3>
-    <p class="note">Add the JD for a skills breakdown, likely rounds, a prep plan and a resume check.</p>
-    <button class="btn" data-jd-add>Add job description</button>`;
+    <section class="section"><h2>Job description</h2>
+      <p class="note">Add the JD for a skills breakdown, likely rounds, a prep plan and a resume check.</p>
+      <div class="actions"><button class="btn small" data-jd-add>Add job description</button></div>
+    </section>`;
+  const a = jd.analysis;
+  const qs = pulledQuestions(d);
+  const prog = planProgress(d);
+  const row = (k, v) => `<div class="row"><span>${k}</span><span>${esc(v)}</span></div>`;
   return `
-    <div class="panel-sep"></div>
-    <h3>Job description</h3>
-    <div class="kind">${esc(jd.role || jd.analysis.title || 'Role')}${jd.company ? ' · ' + esc(jd.company) : ''}</div>
-    <button class="btn" data-jd-open>Open JD analysis</button>
-    <button class="linkbtn" data-jd-add>Replace</button>
-    <button class="linkbtn danger" data-jd-remove>Remove</button>`;
+    <section class="section"><h2>Job description</h2>
+      <div class="kind">${esc(jd.role || a.title || 'Role')}${jd.company ? ' · ' + esc(jd.company) : ''}</div>
+      ${qs.length ? row('Questions that match', `${qs.filter(q => jdSkillsIn(q.text).length).length} of ${qs.length}`) : ''}
+      ${prog.total ? row('Prep plan', `${prog.done} of ${prog.total}`) : ''}
+      ${a.resume && a.resume.score !== null ? row('Resume match', `${a.resume.score}%`) : ''}
+      <div class="actions">
+        <a class="btn small" href="${urlFor(d.query, 'JD')}" data-nav>Open JD analysis</a>
+        <button class="btn small" data-jd-add>Replace</button>
+        <button class="btn small danger" data-jd-remove>Remove</button>
+      </div>
+    </section>`;
 }
 
 function wireJdPanel(d) {
-  wireJdBanner(d);
+  $$('[data-jd-add]').forEach(b => b.onclick = () => openJdModal('input'));
   $$('[data-jd-remove]').forEach(b => confirmClick(b, () => { delete store.jd; saveStore(); rerender(); }));
 }
 

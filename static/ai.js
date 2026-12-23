@@ -8,7 +8,7 @@
 
 const AI_PREF_KEY = 'prepify.ai.v1';          // this browser's choice: 'on' | 'off' (a per-viewer convenience)
 const AI_BATCH = 40;                          // the server's per-call limit (fits Groq's tokens-per-minute)
-const ai = { busy: false, state: {}, showOriginal: false, timer: null };
+const ai = { busy: false, state: {}, timer: null };
 
 function aiPref() {
   try { return localStorage.getItem(AI_PREF_KEY); } catch (e) { return ai.memPref || null; }
@@ -59,13 +59,8 @@ function openAiConsent(then) {
   el.setAttribute('aria-labelledby', 'ai-title');
   el.innerHTML = `
     <div class="modal-box ai-box">
-      <div class="login-head">
-        <span class="mark big" style="--c:var(--link)">AI</span>
-        <div>
-          <h2 id="ai-title">Turn on AI assist</h2>
-          <p class="modal-sub">Uses ${esc(aiModelName())} on ${esc(aiProvider())}, through the Prepify server.</p>
-        </div>
-      </div>
+      <h2 id="ai-title">Turn on AI assist</h2>
+      <p class="modal-sub">Uses ${esc(aiModelName())} on ${esc(aiProvider())}, through the Prepify server.</p>
       <div class="ai-does">
         <div class="xp-label">What it does</div>
         <ul class="jd-list">
@@ -84,9 +79,9 @@ function openAiConsent(then) {
       <p class="modal-note">AI assist works within a daily budget (${esc(auth.ai && auth.ai.tokens && auth.ai.tokens.user_budget ? fmtTokens(auth.ai.tokens.user_budget) : '50K')} tokens for you) and stops before the provider's limit.
         Only the question tidy-up runs on its own, and it pauses when less than 40% of your budget is left; everything else runs when you click, with its cost shown.
         Turn it off any time in the side panel.</p>
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" data-ai-accept>Turn on AI assist</button>
-        <button class="linkbtn" data-ai-decline>Not now</button>
+        <button class="btn small" data-ai-decline>Not now</button>
       </div>
     </div>`;
   document.body.appendChild(el);
@@ -115,29 +110,25 @@ function aiTurnOff() {
 function aiPanelHtml() {
   if (!aiAvailable()) {
     return `
-      <div class="panel-sep"></div>
-      <h3>AI assist</h3>
+      <section class="section"><h2>AI assist</h2>
       <div class="row"><span>Status</span><span class="off">No API key yet</span></div>
       <p class="note">AI features run on your own free Groq key.</p>
-      <button class="btn" type="button" data-add-groq>Add your Groq key</button>`;
+      <div class="actions"><button class="btn small" type="button" data-add-groq>Add your Groq key</button></div></section>`;
   }
   if (!signedIn()) {
     return `
-      <div class="panel-sep"></div>
-      <h3>AI assist</h3>
-      <div class="kind">${esc(aiModelName())} · ${esc(aiProvider())}</div>
-      <p class="note">Sign in to tidy questions, read any job description and understand any search with AI.</p>`;
+      <section class="section"><h2>AI assist</h2>
+      <p class="note">Sign in to tidy questions, read any job description and understand any search with AI.</p></section>`;
   }
   const on = aiOn();
   return `
-    <div class="panel-sep"></div>
-    <h3>AI assist</h3>
+    <section class="section"><h2>AI assist</h2>
     <div class="kind">${esc(aiModelName())} · ${esc(aiProvider())}</div>
     <div class="row"><span>Status</span><span class="${on ? 'ok' : 'off'}">${on ? 'On' : 'Off'}</span></div>
     <div class="row" title="For the brief, model answers, job descriptions and search reading"><span>AI tokens left</span><span data-ai-left>${aiLeftText()}</span></div>
     <div class="ai-budget" title="Prepify stops before the AI provider's daily limit"><span data-ai-bar style="width:${aiLeftPct()}%"></span></div>
     <div class="row" title="Question tidying has its own daily budget, on a faster model"><span>Tidying tokens left</span><span data-ai-fast-left>${aiFastLeftText()}</span></div>
-    <button class="btn" data-ai-toggle>${on ? 'Turn off AI assist' : 'Turn on AI assist'}</button>`;
+    <div class="actions"><button class="btn small" data-ai-toggle>${on ? 'Turn off AI assist' : 'Turn on AI assist'}</button></div></section>`;
 }
 
 function wireAiPanel() {
@@ -147,15 +138,14 @@ function wireAiPanel() {
 
 // ---------- applying AI tags to pulled questions ----------
 // entry.ai.tags: norm(original text) -> { t: clean text, s: subject, r: round, d: difficulty, g: group key, k: keep }
-const qKey = (q) => q.group || norm(q.text);
 
 function aiApply(entry, list, mergeSameSource = true) {
-  if (!aiOn() || ai.showOriginal || !entry || !entry.ai || !list) return list || [];
+  if (!aiOn() || !entry || !entry.ai || !list) return list || [];
   const tags = entry.ai.tags;
   const out = [];
   const seen = new Map();
   list.forEach(q => {
-    const a = tags[norm(q.text)];
+    const a = own(tags, norm(q.text));
     if (!a) { out.push(q); return; }
     if (a.k === false) return;
     const key = (q.source || '') + '|' + a.g;
@@ -180,20 +170,12 @@ function aiAllTexts(c) {
   (c.experiences || []).forEach(x => (x.questions || []).forEach(add));
   return [...seen.entries()].map(([k, text]) => ({ k, text }));
 }
-const aiTodo = (c) => aiAllTexts(c).filter(x => !(c.ai && c.ai.tags[x.k]));
+const aiTodo = (c) => aiAllTexts(c).filter(x => !(c.ai && own(c.ai.tags, x.k)));
 
 function aiSummary(c) {
   const tags = (c && c.ai && c.ai.tags) || {};
   const all = aiAllTexts(c || {});
-  let tidied = 0, merged = 0, hidden = 0;
-  all.forEach(({ k }) => {
-    const a = tags[k];
-    if (!a) return;
-    tidied += 1;
-    if (a.k === false) hidden += 1;
-    else if (a.g !== k) merged += 1;
-  });
-  return { total: all.length, tidied, merged, hidden };
+  return { total: all.length, tidied: all.filter(({ k }) => own(tags, k)).length };
 }
 
 // ---------- running the tidy-up (automatic while AI assist is on) ----------
@@ -209,7 +191,7 @@ function aiCompanyKey() {
 
 async function aiAutoTidy() {
   const key = aiCompanyKey();
-  if (!aiReady() || ai.busy || !key || !store.companies[key]) return;
+  if (!aiReady() || ai.busy || !key || !own(store.companies, key)) return;
   const todo = aiTodo(store.companies[key]);
   if (!todo.length) return;
   const st = ai.state[key];
@@ -272,19 +254,19 @@ async function aiTidy(key, manual = false) {
   rerender();
 }
 
-// ---------- the strip on the results dashboard ----------
+// ---------- the strip on Refined results ----------
 function aiStripHtml(d) {
   const key = aiCompanyKey();
-  const c = key && store.companies[key];
+  const c = key && own(store.companies, key);
   if (!signedIn() || !aiAvailable() || !c) return '';
   const sum = aiSummary(c);
   if (!sum.total) return '';
-  const mark = '<span class="mark" style="--c:var(--link)">AI</span>';
+  const mark = '<span class="tag ai">AI</span>';
   if (aiOffer()) {
     return `<div class="ai-strip" id="ai-strip">${mark}
       <div class="ai-strip-text"><b>AI assist can tidy these ${plural(sum.total, 'question')}</b>
         <span>Fix messy text, merge the same question across sources and tag each by round and difficulty.</span></div>
-      <div class="ai-strip-actions"><button class="btn small primary" data-ai-offer>Turn on</button><button class="linkbtn" data-ai-later>Not now</button></div>
+      <div class="actions"><button class="btn small primary" data-ai-offer>Turn on</button><button class="btn small" data-ai-later>Not now</button></div>
     </div>`;
   }
   if (!aiOn()) return '';
@@ -299,22 +281,16 @@ function aiStripHtml(d) {
     const n = sum.total - sum.tidied;
     return `<div class="ai-strip" id="ai-strip">${mark}
       <div class="ai-strip-text"><b>Tidying paused to save your AI budget</b><span>${plural(n, 'question')} not tidied yet. ${esc(st.error)}</span></div>
-      <div class="ai-strip-actions"><button class="btn small" data-ai-retry>Tidy now <span class="cost">· ~${fmtTokens(500 + 70 * n)} tokens</span></button></div>
+      <div class="actions"><button class="btn small" data-ai-retry>Tidy now <span class="cost">· ~${fmtTokens(500 + 70 * n)} tokens</span></button></div>
     </div>`;
   }
   if (st.status === 'error' && sum.tidied < sum.total) {
     return `<div class="ai-strip error" id="ai-strip" role="alert">${mark}
       <div class="ai-strip-text"><b>AI couldn't tidy the questions</b><span>${esc(st.error)}</span></div>
-      <div class="ai-strip-actions"><button class="btn small" data-ai-retry>Retry</button></div>
+      <div class="actions"><button class="btn small" data-ai-retry>Retry</button></div>
     </div>`;
   }
-  const parts = [plural(sum.tidied, 'question') + ' tidied'];
-  if (sum.merged) parts.push(plural(sum.merged, 'duplicate') + ' merged');
-  if (sum.hidden) parts.push(sum.hidden + (sum.hidden === 1 ? ' non-question' : ' non-questions') + ' hidden');
-  return `<div class="ai-strip done" id="ai-strip">${mark}
-    <div class="ai-strip-text"><b>${ai.showOriginal ? 'Showing the questions as pulled' : 'Questions tidied with AI'}</b><span>${parts.join(' · ')}</span></div>
-    <div class="ai-strip-actions"><button class="linkbtn accent" data-ai-original>${ai.showOriginal ? 'Show tidied' : 'Show as pulled'}</button></div>
-  </div>`;
+  return '';                                 // done: the line under "Refined results" says what was tidied
 }
 
 function wireAiStrip() {
@@ -322,7 +298,6 @@ function wireAiStrip() {
   b('[data-ai-offer]', () => openAiConsent());
   b('[data-ai-later]', () => { setAiPref('off'); rerender(); });
   b('[data-ai-retry]', () => { const k = aiCompanyKey(); if (k) { delete ai.state[k]; aiTidy(k, true); } });
-  b('[data-ai-original]', () => { ai.showOriginal = !ai.showOriginal; rerender(); });
 }
 
 function aiRefreshStrip() {
@@ -359,7 +334,7 @@ function aiJdNoteHtml() {
   }
   if (signedIn() && aiAvailable()) {
     return `<div class="ai-note"><span class="mark tiny" style="--c:var(--link)">AI</span>
-      <span><button class="linkbtn accent" type="button" data-ai-jd-on>Turn on AI assist</button> for a deeper reading of any layout.</span></div>`;
+      <span><button class="btn small" type="button" data-ai-jd-on>Turn on AI assist</button> for a deeper reading of any layout.</span></div>`;
   }
   return '';
 }

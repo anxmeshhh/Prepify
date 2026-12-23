@@ -17,7 +17,7 @@ const practiceReady = () => signedIn() && aiAvailable() && aiPref() !== 'off';
 
 function practiseButton(q) {
   if (!practiceReady()) return '';
-  return `<button class="linkbtn accent" type="button" data-practise="${esc(qKey(q))}" data-q="${esc(q.text)}">Practise answering</button>`;
+  return `<button class="btn small" type="button" data-practise="${esc(qKey(q))}" data-q="${esc(q.text)}">Practise answering</button>`;
 }
 
 function findPulled(key, text) {
@@ -39,7 +39,7 @@ function openPractice(q) {
   if (!c) return;
   c.ai.practice = c.ai.practice || {};
   const key = qKey(q);
-  const saved = c.ai.practice[key];
+  const saved = own(c.ai.practice, key);
   const m = practice.mock;
   closePractice();
   const el = document.createElement('div');
@@ -51,23 +51,19 @@ function openPractice(q) {
   const sources = q.sources && q.sources.size ? [...q.sources].join(' + ') : '';
   el.innerHTML = `
     <div class="modal-box practice-box">
-      <div class="welcome-head">
-        <span class="mark big" style="--c:var(--accent)">${m ? `${m.i + 1}` : 'Q'}</span>
-        <div>
-          <p class="modal-sub">${m ? `Mock interview · question ${m.i + 1} of ${m.qs.length}` : 'Practise this question'}${sources ? ` · asked on ${esc(sources)}` : ''}</p>
-          <h2 id="practice-title">${esc(q.text)}</h2>
-        </div>
-      </div>
+      <div class="box-title">${m ? `Mock interview <span class="n">${m.i + 1} of ${m.qs.length}</span>` : 'Practise answering'}</div>
+      <h2 class="ask-title" id="practice-title">${esc(q.text)}</h2>
+      ${sources ? `<p class="modal-sub">Asked on ${esc(sources)}</p>` : ''}
       <div class="field">
         <label for="practice-answer">Your answer</label>
         <textarea id="practice-answer" rows="7" maxlength="4000" placeholder="Answer the way you would in the interview…">${esc((saved && saved.answer) || '')}</textarea>
       </div>
       <p class="modal-note">The feedback judges only what you write, the way this interviewer would. Change your answer and ask again to see it improve.</p>
       <div class="form-error hidden" id="practice-error" role="alert"></div>
-      <div class="login-actions">
+      <div class="actions">
         <button class="btn primary" type="button" data-practice-go>Get feedback <span class="cost">· ${costLabel(AI_COST.feedback)}</span></button>
         ${m ? '<button class="btn" type="button" data-practice-skip>Skip</button>' : ''}
-        <button class="linkbtn" type="button" data-practice-close>${m ? 'End the mock interview' : 'Close'}</button>
+        <button class="btn small" type="button" data-practice-close>${m ? 'End the mock interview' : 'Close'}</button>
       </div>
       <div id="practice-result">${saved && saved.feedback ? feedbackHtml(saved.feedback, !!m) : ''}</div>
     </div>`;
@@ -104,7 +100,7 @@ async function getFeedback(q, key, btn) {
     const r = await aiPost('/api/ai/feedback', { company: c.name, role: (lastData && lastData.parsed.role) || '',
                                                 question: q.text, answer, reference: (q.answers || [])[0] || '' });
     c.ai.practice = c.ai.practice || {};
-    c.ai.practice[key] = { answer, ...c.ai.practice[key], feedback: r, at: new Date().toISOString() };    // keeps edits made meanwhile
+    c.ai.practice[key] = { answer, ...own(c.ai.practice, key), feedback: r, at: new Date().toISOString() };    // keeps edits made meanwhile
     saveStore();
     if (m) m.results[i] = { q: q.text, key, verdict: r.verdict, score: r.score };
     if ($('#practice-modal') !== el) return;
@@ -132,9 +128,9 @@ function feedbackHtml(f, inMock) {
     ${f.improve.length ? `<div class="fb-block"><div class="xp-label">What to improve</div><ol class="jd-steps">${f.improve.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>` : ''}
     ${f.better_answer ? `<details class="ai-more fb-better"><summary>A stronger answer</summary>${richText(f.better_answer)}</details>` : ''}
     ${f.follow_up ? `<div class="fb-follow"><span class="xp-label">Likely follow-up</span><p>${esc(f.follow_up)}</p>
-      ${inMock ? '' : `<button class="linkbtn accent" type="button" data-practise-follow="${esc(f.follow_up)}">Practise the follow-up</button>`}</div>` : ''}
+      ${inMock ? '' : `<button class="btn small" type="button" data-practise-follow="${esc(f.follow_up)}">Practise the follow-up</button>`}</div>` : ''}
     <p class="brief-foot">Feedback by ${esc(f.model_name || 'AI')}.</p>
-    ${inMock ? `<div class="login-actions"><button class="btn primary" type="button" data-mock-next>${last ? 'See how you did' : 'Next question'}</button></div>` : ''}
+    ${inMock ? `<div class="actions"><button class="btn primary" type="button" data-mock-next>${last ? 'See how you did' : 'Next question'}</button></div>` : ''}
   </div>`;
 }
 
@@ -150,7 +146,7 @@ function wireFeedback(q) {
 function mockPick(d, n = MOCK_SIZE) {
   const c = aiEntry();
   const tags = (c && c.ai && c.ai.tags) || {};
-  const qs = pulledQuestions(d).filter(q => !(tags[norm(q.text)] && tags[norm(q.text)].k === false))
+  const qs = pulledQuestions(d).filter(q => (own(tags, norm(q.text)) || {}).k !== false)
     .sort((a, b) => b.sources.size - a.sources.size || Math.random() - 0.5);
   const bySubject = new Map();
   qs.forEach(q => { const s = subjectOf(q); if (!bySubject.has(s)) bySubject.set(s, []); bySubject.get(s).push(q); });
@@ -206,7 +202,7 @@ function mockSummaryHtml(mk) {
     </div>
     <p class="sub">You answered ${n} of ${mk.asked} questions.${weak.length ? ' Practise these again:' : ' Every answer was strong.'}</p>
     ${weak.length ? `<ul class="mock-weak">${weak.map(r => `<li><span class="verdict small ${VERDICT_CLASS[r.verdict]}">${esc(r.score)}/10</span>
-      <span>${esc(r.q)}</span><button class="linkbtn accent" type="button" data-practise="${esc(r.key)}" data-q="${esc(r.q)}">Practise again</button></li>`).join('')}</ul>` : ''}
+      <span>${esc(r.q)}</span><button class="btn small" type="button" data-practise="${esc(r.key)}" data-q="${esc(r.q)}">Practise again</button></li>`).join('')}</ul>` : ''}
   </div>`;
 }
 
@@ -215,11 +211,11 @@ function practiceHtml(d) {
   if (!c || !practiceReady()) return '';
   const n = pulledQuestions(d).length;
   if (n < 2) return '';
-  return `<section class="section practise-section" id="practice">
+  return `<section class="section practise-section" id="practice" tabindex="-1">
     <h2>Practise</h2>
     <p class="sub">Answer questions pulled for ${esc(companyName(d))} and get feedback the way the interviewer would give it: what worked, what to fix and a stronger answer.
       Every question card also has <b>Practise answering</b>.</p>
-    <div class="practice-actions">
+    <div class="actions">
       ${aiActionButton('data-mock-start', `Start a mock interview (${Math.min(MOCK_SIZE, n)} questions)`, AI_COST.feedback * Math.min(MOCK_SIZE, n))}
     </div>
     ${c.ai.mock ? mockSummaryHtml(c.ai.mock) : ''}
@@ -245,7 +241,7 @@ function askHtml(d) {
   const counts = briefCounts(d);
   if (!counts.x && !counts.q) return '';
   const asks = c.ai.asks || [];
-  return `<section class="section ask" id="ask">
+  return `<section class="section ask" id="ask" tabindex="-1">
     <h2>Ask about your results</h2>
     <p class="sub">Ask anything about interviewing at ${esc(companyName(d))}. The answer comes only from the ${plural(counts.x, 'experience')}
       and ${plural(counts.q, 'question')} you pulled, with a source on every point.</p>
@@ -270,7 +266,8 @@ function askAnswerHtml(a, i) {
     ${r.points.length ? `<ul class="jd-list brief-list">${r.points.map(p => `<li>${esc(p.text)} ${cite(p.sources)}</li>`).join('')}</ul>` : ''}
     <p class="brief-foot">${r.found ? '' : 'Your pulled results don\'t really cover this. '}Answered by ${esc(r.model_name || 'AI')} on ${fmtDate(a.at)} from
       ${plural(r.based_on.experiences, 'experience')} and ${plural(r.based_on.questions, 'question')}.${r.cached ? ' Asked before: no tokens used.' : ''}
-      <button class="linkbtn danger" type="button" data-ask-remove="${i}">Remove</button></p>
+</p>
+    <div class="actions"><button class="btn small danger" type="button" data-ask-remove="${i}">Remove</button></div>
   </div>`;
 }
 

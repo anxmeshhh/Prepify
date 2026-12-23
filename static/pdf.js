@@ -235,6 +235,7 @@ function pdfBuilder(doc) {
     font(10, 'bold', 'accent');
     doc.text(`Q${num}`, M, p.y + 10);
     p.text(question, { type: 'item', size: 10, indent: 34, after: 4 });
+    if (o.note) p.meta(o.note, { indent: 34 });
     if (!answers.length) p.text(o.none || 'No answer shown.', { type: 'tiny', style: 'italic', indent: 34, after: 4 });
     answers.forEach((a) => {
       p.text(a.label, { type: 'label', size: 8.5, color: a.ai ? 'muted' : 'accent', indent: 44, after: 2 });
@@ -371,15 +372,48 @@ function pdfBuilder(doc) {
 }
 
 // ---------- the parts ----------
-function pdfSourceSummary(g) {
+// The interview process and every question once, in the order of the Refined results page.
+function pdfCurated(p, d, qs, process, o = {}) {
+  p.section('Process and questions', [process.based ? `${plural(process.rounds.length, 'round')} reported` : '', plural(qs.length, 'different question')].filter(Boolean).join(' · '), o);
+  if (process.based) {
+    p.sub('Interview process', { before: 4 });
+    p.meta(`Rounds named in ${process.based} of the ${plural(process.total, 'experience')} pulled, in the order candidates met them.` +
+           `${process.disagree ? ' Candidates disagree on the order.' : ''}${process.based < 3 ? ' That is few reports: take it as a rough guide.' : ''}`, { after: 8 });
+    p.list(process.rounds.map(r => `${r.name}: ${r.n} of ${plural(process.based, 'experience')}`), { numbered: true });
+  }
+  if (!qs.length) return;
+  p.sub(`Questions (${qs.length})`, { before: process.based ? 18 : 4 });
+  p.meta('First what fits your search, then what was reported most often and most recently.', { after: 10 });
+  const groups = qView && qView.by === 'best' ? [{ name: '', items: qs }] : byProvider(qs);
+  let num = 0;
+  groups.forEach((g, gi) => {
+    p.ensure(70);
+    if (gi) p.space(6);
+    if (g.name) p.text(`${g.name}  ·  ${plural(g.items.length, 'result')}`, { type: 'label', size: 10.5, after: 8 });
+    g.items.forEach(q => {
+      num += 1;
+      pdfQuestion(p, num, q);
+    });
+  });
+}
+
+function pdfQuestion(p, num, q) {
+
+  const aiA = !q.answers.length && aiAnswerFor(q);
+  const answers = aiA ? [{ label: 'AI-written model answer, not from a source', text: aiA.answer, code: aiA.code, ai: true }]
+    : q.answers.map((a, j) => ({ label: `Answer${q.answers.length > 1 ? ' ' + (j + 1) : ''} · ${q.answerFrom[j]}`, text: a }));
+  p.qa(num, q.text, answers, { none: 'No answer was given.', note: [q.subject, [...q.sources].join(', '), ...q.why].join('  ·  ') });
+}
+
+function pdfSourceSummary(g, curated) {
   if (g.name === 'Official') return `${plural(g.official.length, 'official page')}, read from the company's own site`;
-  return [plural(g.experiences.length, 'experience'), plural(g.questions.length, 'question'), plural(g.answers || 0, 'answer'),
+  return [plural(g.experiences.length, 'experience'), ...(curated ? [] : [plural(g.questions.length, 'question'), plural(g.answers || 0, 'answer')]),
           g.reviews.length ? plural(g.reviews.length, 'review') : '', g.newest ? 'pulled ' + fmtDate(g.newest) : '']
     .filter(Boolean).join(' · ');
 }
 
 function pdfSource(p, g, o = {}) {
-  p.section(g.name === 'Official' ? 'Official information' : g.name, pdfSourceSummary(g), o);
+  p.section(g.name === 'Official' ? 'Official information' : g.name, pdfSourceSummary(g, o.curated), o);
 
   g.official.forEach((pg, i) => {
     p.sub(pg.title, { before: i ? 16 : 4 });
@@ -389,7 +423,7 @@ function pdfSource(p, g, o = {}) {
 
   if (g.experiences.length) {
     p.sub(`Interview experiences (${g.experiences.length})`, { before: 4 });
-    [...g.experiences].sort(byDateDesc).forEach((x, i) => {
+    curateExperiences({ parsed: o.parsed, experiences: g.experiences }).forEach((x, i) => {
       if (i) p.rule(2);
       const facts = [x.date, x.location, x.outcome, x.experience, x.difficulty].filter(Boolean).map(sentence).join('  ·  ');
       p.item(cleanRole(x.role) || 'Interview experience', facts, { num: i + 1, size: 11.5 });
@@ -419,7 +453,7 @@ function pdfSource(p, g, o = {}) {
     });
   }
 
-  if (g.questions.length) {
+  if (g.questions.length && !o.curated) {
     p.sub(`Interview questions and answers (${g.questions.length})`, { before: g.experiences.length ? 22 : 4 });
     const bySubject = {};
     g.questions.forEach(q => { const s = subjectOf(q); (bySubject[s] = bySubject[s] || []).push(q); });
@@ -431,10 +465,7 @@ function pdfSource(p, g, o = {}) {
       list.forEach(q => {
         num += 1;
         const own = (q.answers || []).map((a, ai, all) => ({ label: all.length > 1 ? `Answer ${ai + 1}` : 'Answer', text: a }));
-        const aiA = !own.length && aiAnswerFor(q);
-        const answers = own.length ? own
-          : aiA ? [{ label: `AI-written model answer, not from ${g.name}`, text: aiA.answer, code: aiA.code, ai: true }] : [];
-        p.qa(num, q.text, answers, { none: `No answer shown on ${g.name}.` });
+        p.qa(num, q.text, own, { none: `No answer shown on ${g.name}.` });
       });
     });
   }
@@ -566,8 +597,8 @@ function pdfJd(p, d, o = {}) {
 
   if (a.resume) {
     p.sub('Resume match');
-    p.kv([['Required skills on it', `${a.resume.score ?? 0}%`], ['On your resume', a.resume.matched.join(', ')],
-      ['Required but missing', a.resume.missing_required.join(', ')], ['Nice to have, missing', a.resume.missing_preferred.join(', ')]]);
+    p.kv([['Required and expected skills on it', a.resume.score === null ? 'The JD states none' : `${a.resume.score}%`], ['On your resume', a.resume.matched.join(', ')],
+      ['Required or expected, missing', a.resume.missing_required.join(', ')], ['Nice to have, missing', a.resume.missing_preferred.join(', ')]]);
   }
 
   if ((a.ask || []).length) {
@@ -591,9 +622,14 @@ async function downloadPdf(d, only = null) {
   const withJd = !!jd && (!only || only === 'JD');
   const withBrief = !!brief && (!only || only === 'BRIEF');
   const groups = (only === 'JD' || only === 'BRIEF' || !d) ? []
-    : groupBySource(d).filter(hasData).filter(g => !only || g.name === only)
-      .sort((a, b) => (b.name === 'Official') - (a.name === 'Official'));
-  const parts = (withJd ? 1 : 0) + (withBrief ? 1 : 0) + groups.length;
+    : groupBySource(only ? d.original : d).filter(hasData).filter(g => !only || g.name === only)
+      .sort((a, b) => (b.name === 'Official') - (a.name === 'Official') || b.experiences.length - a.experiences.length);
+  // the whole report has every question once, in its own part; a single source's PDF keeps that source's questions
+  const qs = only || !d ? [] : curateQuestions(d);
+  const process = only || !d ? null : processSummary(d);
+  const withCurated = !only && (qs.length > 0 || !!(process && process.based));
+  const shown = only ? groups : groups.filter(g => g.official.length || g.experiences.length || g.reviews.length);
+  const parts = (withJd ? 1 : 0) + (withBrief ? 1 : 0) + (withCurated ? 1 : 0) + shown.length;
   if (!parts) throw new Error('There is nothing to put in the PDF yet.');
 
   const kind = only === 'BRIEF' ? 'Company brief' : only === 'JD' ? 'Job description analysis'
@@ -603,7 +639,7 @@ async function downloadPdf(d, only = null) {
                                    ['Process steps', brief.data.process.length], ['Tips', brief.data.tips.length]]
     : only === 'JD' ? [['Skills', jd.analysis.skills.length], ['Likely rounds', jd.analysis.rounds.length],
                        ['Questions to ask', (jd.analysis.ask || []).length]]
-    : [['Experiences', sum('experiences')], ['Questions', sum('questions')], ['Answers', sum('answers')],
+    : [['Experiences', sum('experiences')], ['Questions', only ? sum('questions') : qs.length], ['Answers', only ? sum('answers') : qs.reduce((n, q) => n + q.answers.length, 0)],
        ['Sources', groups.length]].filter(([, n], i) => n || i === 1);
 
   const doc = new JsPDF({ unit: 'pt', format: 'a4' });
@@ -616,7 +652,8 @@ async function downloadPdf(d, only = null) {
 
   if (withJd) pdfJd(p, d, { onCover });
   if (withBrief) pdfBrief(p, brief, { onCover });
-  groups.forEach(g => pdfSource(p, g, { onCover }));
+  if (withCurated) pdfCurated(p, d, qs, process, { onCover });
+  shown.forEach(g => pdfSource(p, g, { onCover, curated: !only, parsed: d.parsed }));
 
   p.contents(contentsY);
   p.finish(name, kind);
