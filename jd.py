@@ -205,11 +205,11 @@ def _experience(text):
         r'(\d{1,2})\s*(?:years?|yrs?)\s*(?:of\s*)?(?:relevant |professional |industry |hands-on |work )?experience',
     ]
     for p in pats:
-        m = re.search(p, text, re.I)
-        if m:
+        for m in re.finditer(p, text, re.I):
             lo = int(m.group(1))
             hi = int(m.group(2)) if m.lastindex and m.lastindex >= 2 and m.group(2) else None
-            if lo > 30:
+            # "our firm has 25 years of experience" is about the company
+            if lo > 20 or re.search(r'\b(we|company|firm|organi[sz]ation|team)\b[^.\n]{0,30}\b(have|has|with|of)\b[^.\n]{0,20}$', text[:m.start()], re.I):
                 continue
             label = f'{lo}–{hi} years' if hi else f'{lo}+ years'
             return {'min': lo, 'max': hi, 'label': label, 'evidence': _sentence_around(text, m)}
@@ -270,9 +270,9 @@ def _facts(text, lines, title):
             locs.append(LOCATIONS[name])
     if locs:
         out['locations'] = locs[:5]
-    m = _first(r'(?:₹|rs\.?|inr|\$|usd|€|£)\s*[\d,.]+\s*(?:k|l|lpa|lakhs?|cr|crores?)?(?:\s*(?:-|–|to)\s*(?:₹|rs\.?|inr|\$|usd|€|£)?\s*[\d,.]+\s*(?:k|l|lpa|lakhs?|cr|crores?)?)?(?:\s*(?:per annum|p\.a\.|/yr|per year|a year|lpa))?|\b\d{1,2}(?:\.\d)?\s*(?:-|–|to)\s*\d{1,2}(?:\.\d)?\s*lpa\b|\b\d{1,2}(?:\.\d)?\s*lpa\b', text)
+    m = _first(r'(?:₹|(?<![a-z])(?:rs\.?|inr|usd)|\$|€|£)\s*\d[\d,.]*(?:\s*(?:lpa|lakhs?|crores?|k|l|cr)\b)?(?:\s*(?:-|–|to)\s*(?:₹|rs\.?|inr|\$|usd|€|£)?\s*\d[\d,.]*(?:\s*(?:lpa|lakhs?|crores?|k|l|cr)\b)?)?(?:\s*(?:per annum|p\.a\.|/yr|per year|a year|lpa|per month|a month|/month|p\.m\.))?|\b\d{1,2}(?:\.\d)?\s*(?:-|–|to)\s*\d{1,2}(?:\.\d)?\s*lpa\b|\b\d{1,2}(?:\.\d)?\s*lpa\b', text)
     if m:
-        out['salary'] = m.group(0).strip()
+        out['salary'] = m.group(0).strip(' .,')
     edu = []
     for pat, label in [(r'\bb\.?\s?tech\b|\bb\.?e\.?\b(?=\W)|\bbachelor', "Bachelor's degree"),
                        (r'\bm\.?\s?tech\b|\bm\.?e\.?\b(?=\W)|\bmaster|\bm\.?s\.?\b(?= in)', "Master's degree"),
@@ -284,9 +284,13 @@ def _facts(text, lines, title):
                         r'computer engineering|data science|economics|finance|commerce|engineering)\b', low)
     if edu:
         out['education'] = edu + ([f'in {", ".join(dict.fromkeys(f.title() for f in fields[:3]))}'] if fields else [])
-    m = re.search(r'(\d{2})\s*%|(\d(?:\.\d)?)\s*cgpa|cgpa\s*(?:of\s*)?(\d(?:\.\d)?)', low)
-    if m:
-        out['academic_cutoff'] = _sentence_around(text, m)
+    # a percentage is a cut-off only where the JD talks about marks ("improve latency by 30%" isn't one)
+    for m in re.finditer(r'(?<!\d)\d{2}(?:\.\d+)?\s*%|\d(?:\.\d+)?\s*cgpa|cgpa\s*(?:of\s*)?\d(?:\.\d+)?', low):
+        line = _sentence_around(text, m)
+        if 'cgpa' in m.group(0) or re.search(r'\b(10th|12th|xth?|xiith?|ssc|hsc|throughout|aggregate|marks|academics?|graduation|eligib\w*|'
+                                             r'b\.?e|b\.?tech|degree|bachelor\S*|scored?|percentage|criteria|cut-?offs?)\b', line, re.I):
+            out['academic_cutoff'] = line
+            break
     if re.search(r'\b(no (active )?backlogs?|backlogs?)\b', low):
         out['backlogs'] = 'Backlog rules apply (see the JD)'
     if re.search(r'\b(service agreement|bond|service bond)\b', low):
