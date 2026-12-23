@@ -119,7 +119,7 @@ A request that needed no new AI call doesn't count against the daily limit.
 
 **Prompt injection screening:** scraped questions, JDs and searches are first checked by Llama Prompt Guard 2 (`meta-llama/llama-prompt-guard-2-22m`). Text that tries to give the AI instructions is never sent to it: a flagged question is kept as pulled, a flagged JD gets the standard reading, and a flagged search uses the standard parser.
 
-The questions, JD and searches are sent to Groq's API and the results come straight back. The resume is sent only for the deeper resume match, and a practice answer only when you ask for feedback on it. Nothing is stored on any server. Each user gets `PREPIFY_AI_DAILY_LIMIT` AI requests a day (60 by default, counted in memory). Groq's free tier allows 8,000 tokens a minute for gpt-oss-120b, so questions go in batches of 40 and Prepify waits and retries when Groq asks it to. All AI code is in `ai.py`.
+The questions, JD and searches are sent to Groq's API and the results come straight back. The resume is sent only for the deeper resume match, and a practice answer only when you ask for feedback on it. Nothing is stored on any server. As of December 2026, [Groq's free plan](https://console.groq.com/docs/rate-limits.md) allows 10 requests a minute, 100 requests a day and 8,000 tokens a minute for each of the two AI models. Prepify stays under those limits: it keeps its own daily budget (`PREPIFY_AI_DAILY_LIMIT` changes the number of requests), sends questions in batches of 40, and waits and retries when Groq asks it to. When a limit is reached, Prepify says so, and everything except AI keeps working. All AI code is in `ai.py`.
 
 ## Using results
 
@@ -162,6 +162,7 @@ Share the folder or the zip. Your `.env` is not included, so your Groq key stays
 - **Port 5000 is fixed.** Google sign-in (`http://localhost:5000` is the authorised JavaScript origin) and the extension are both set up for it. If another program holds the port, Prepify says so. If Prepify is already running, starting it again just opens the browser.
 - **Don't build your Groq key into the app.** Anything inside the `.exe` can be extracted and your allowance used by others. Each person adds their own key.
 - **Windows SmartScreen** warns about unsigned apps ("More info" → "Run anyway"). Code-signing the `.exe` removes the warning.
+- **Smart App Control** (some Windows 11 PCs) can block an unsigned app outright: there is no "Run anyway" and the message mentions Smart App Control. [Windows has no way to allow a single app](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions), so that PC can't run `Prepify.exe` as it is. Ask Animesh, or run Prepify from source with Python ([Run it](#run-it)).
 - The `.exe` runs on Windows only. Build on a Mac with the same command for a Mac version.
 - Running from source: `python app.py` now uses the waitress server and opens the browser. Set `PREPIFY_DEBUG=1` in `.env` for Flask's auto-reloading development server.
 
