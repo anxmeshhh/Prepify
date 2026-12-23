@@ -282,13 +282,13 @@ function renderJdPage(d) {
     </div>`;
 
   const showTab = (k) => {
-    $$('.tabs .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === k); t.setAttribute('aria-selected', t.dataset.tab === k); });
+    markTab(k);
     history.replaceState({ q: d.query, src: 'JD', tab: k }, '', urlFor(d.query, 'JD', k));
     $('#tab-body').innerHTML = jdTabBody(k, d, { cover, qs, matched });
     wireJdTab(k, d);
   };
   $$('.tabs .tab').forEach(t => t.onclick = () => showTab(t.dataset.tab));
-  $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: lessMotion() ? 'auto' : 'smooth' });
   $('[data-jd-replace]').onclick = () => openJdModal('input');
   const js = $('[data-jd-search]');
   if (js) js.onclick = async () => go(await queryFor(jd.company, jd.role), true, 'JD');
@@ -364,15 +364,10 @@ function jdTabBody(k, d, ctx) {
   }
 
   if (k === 'rounds') {
-    const reported = {};
-    (d.experiences || []).forEach(x => (x.rounds || []).forEach(r => {
-      const n = sentence((r.name || '').replace(/^round\s*\d+\s*[:\-–]?\s*/i, '').trim());
-      if (n && n.length < 60) reported[n] = (reported[n] || 0) + 1;
-    }));
-    const rep = Object.entries(reported).sort((x, y) => y[1] - x[1]).slice(0, 8);
+    const reported = processSummary(d);
     return `
       <section class="section"><h2>Likely rounds <span class="n">${a.rounds.length}</span></h2>
-      <p class="sub">Predicted from the JD's role, seniority and skills, not reported by candidates. ${rep.length ? 'What candidates actually reported is further down.' : ''}</p>
+      <p class="sub">Predicted from the JD's role, seniority and skills, not reported by candidates. ${reported.based ? 'What candidates actually reported is further down.' : ''}</p>
       ${a.process && a.process.length ? `<div class="notice"><b>The JD describes the process:</b> ${esc(a.process.join(' '))}</div>` : ''}
       <ol class="round-list">${a.rounds.map((r, i) => `
         <li class="round-card">
@@ -383,9 +378,7 @@ function jdTabBody(k, d, ctx) {
             <ul class="jd-list">${r.focus.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
           </div>
         </li>`).join('')}</ol></section>
-      ${rep.length ? `<section class="section"><h2>Rounds candidates reported at ${esc(companyName(d))}</h2>
-        <p class="sub">From the interview experiences you pulled.</p>
-        <div class="chips static">${rep.map(([n, c]) => `<span class="chip-btn">${esc(n)} <span>${c}</span></span>`).join('')}</div></section>` : ''}`;
+      ${reported.based ? processHtml(reported, `Rounds candidates reported at ${esc(companyName(d))}`) : ''}`;
   }
 
   if (k === 'plan') {

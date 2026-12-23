@@ -230,7 +230,8 @@ li::marker { color: var(--accent); font-weight: 700; }
 .tab:hover { color: var(--text); border-bottom-color: var(--border-active); }
 .tab.active { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
 .tab:focus-visible { outline-offset: -3px; }
-#tab-body { min-height: 240px; }
+#tab-body { min-height: 240px; display: flow-root; }
+#tab-body > :not(.section) { margin-bottom: var(--gap); }     /* room for the title in the next box's border */
 .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-bottom: var(--gap); }
 .crumb-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--faint); }
 .crumb-path a { color: var(--muted); }
@@ -370,13 +371,14 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 .facts dd, .star dd { overflow-wrap: anywhere; }
 .evidence { margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--border-strong); font-size: 13px; color: var(--muted); }
 .skill-grid, .sched { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 0 28px; }
-.skill-card, .sched-day { border-top: 1px solid var(--border); padding: 14px 0; min-width: 0; }
+.skill-card, .sched-day { padding: 12px 0; min-width: 0; }
+.sched-day { border-top: 1px solid var(--border); }
 .skill-card header, .sched-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .skill-meta { font-size: 13px; color: var(--muted); }
 .skill-topics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .round-list { list-style: none; }
 .round-card { display: flex; gap: 14px; }
-.round-num { color: var(--accent); font-weight: 700; }
+.round-num { flex-shrink: 0; color: var(--accent); font-weight: 700; }
 .round-num::after { content: '.'; }
 .round-card h3 { font-size: 15px; }
 .round-card .why { color: var(--muted); margin-bottom: 8px; }
@@ -392,7 +394,7 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 .checklist input { accent-color: var(--accent); }
 .checklist label:has(input:checked) { color: var(--faint); text-decoration: line-through; }
 .sched-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-bottom: 18px; }
-.sched-form input, .sched-form select { width: auto; min-width: 130px; }
+.sched-form input, .sched-form select { height: 42px; width: auto; min-width: 130px; }
 .sched-form .btn { min-height: var(--control-h); padding: 10px 18px; }
 .sched-head { margin-bottom: 8px; font-size: 14px; }
 .sched-head span { color: var(--muted); font-size: 13px; }

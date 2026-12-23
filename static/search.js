@@ -1335,7 +1335,7 @@ function sourcesHtml(groups, name) {
     </button>`; };
   return `<div class="src-grid">${tiles.map(g => sourceCard(g, name)).join('')}</div>
     <div class="source-more">
-      ${rest.length ? `<span class="source-more-label">${tiles.length ? 'More sources' : 'Sources'}</span>${rest.map(chip).join('')}` : ''}
+      ${tiles.length && rest.length ? '<span class="source-more-label">More sources</span>' : ''}${rest.map(chip).join('')}
       ${linkOnly.map(([label, s]) => `
         <a class="src-chip link" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer" title="${esc(label)} allows links only; opens in a new tab">
           <span class="mark tiny" style="--c:${s.color}">${esc(s.mark)}</span>${esc(label)}<span class="plus" aria-hidden="true">↗</span>
@@ -1397,6 +1397,12 @@ function jumpHtml(d, groups, qs, xs, process) {
   return `<nav class="tabs" aria-label="On this page">${parts.filter(([, , n]) => n !== 0)
     .map(([id, label, n]) => `<button class="tab" type="button" data-jump="${id}">${label}${n ? `<span>${n}</span>` : ''}</button>`).join('')}</nav>`;
 }
+// Shows which tab is open, and keeps it in view when the row is wider than a phone.
+function markTab(k) {
+  $$('.tabs .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === k); t.setAttribute('aria-selected', t.dataset.tab === k); });
+  const t = $('.tabs .tab.active');
+  if (t) t.parentElement.scrollLeft = t.offsetLeft - (t.parentElement.clientWidth - t.offsetWidth) / 2;
+}
 function wireJump() {
   $$('[data-jump]').forEach(b => b.onclick = () => {
     const el = document.getElementById(b.dataset.jump);
@@ -1412,7 +1418,7 @@ function textBar(n, max) {
   return `<span class="bar tbar" aria-hidden="true"><span style="width:${full * 10}%"></span></span>`;
 }
 
-function processHtml(p) {
+function processHtml(p, title = 'Interview process') {
   if (!p.total) return '';
   const notes = [
     p.based && p.based < p.total && `The other ${p.total - p.based} ${p.total - p.based === 1 ? "doesn't" : "don't"} say.`,
@@ -1420,7 +1426,7 @@ function processHtml(p) {
     p.based && p.based < 3 && 'That is few reports: take it as a rough guide.'
   ].filter(Boolean).join(' ');
   return `<section class="section" id="process" tabindex="-1">
-    <h2>Interview process</h2>
+    <h2>${title}</h2>
     ${p.based ? `<p class="sub">Rounds named in ${p.based === p.total ? 'all of' : `${p.based} of`} the ${plural(p.total, 'experience')} pulled, in the order candidates met them. ${notes}</p>
       <ol class="rounds">${p.rounds.map(r => `<li><b>${esc(r.name)}</b>${textBar(r.n, p.based)}<span>${r.n} of ${plural(p.based, 'experience')}</span></li>`).join('')}</ol>`
       : `<p class="sub">None of the ${plural(p.total, 'experience')} pulled ${p.total === 1 ? 'names' : 'name'} the interview rounds.</p>`}
@@ -1691,7 +1697,7 @@ function renderSourcePage(d, g, groups) {
     </div>`;
 
   const showTab = (k) => {
-    $$('.tabs .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === k); t.setAttribute('aria-selected', t.dataset.tab === k); });
+    markTab(k);
     history.replaceState({ q: d.query, src: g.name, tab: k }, '', urlFor(d.query, g.name, k));
     const body = $('#tab-body');
     body.innerHTML = tabBody(k, g, d);
@@ -1702,7 +1708,7 @@ function renderSourcePage(d, g, groups) {
   };
   $$('.tabs .tab').forEach(t => t.onclick = () => showTab(t.dataset.tab));
 
-  $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  $('#to-top').onclick = () => window.scrollTo({ top: 0, behavior: lessMotion() ? 'auto' : 'smooth' });
   const rb = $('#refresh-src');
   if (rb) rb.onclick = () => pullSources(name, [rb.dataset.src]);
   syncPullAgain();
