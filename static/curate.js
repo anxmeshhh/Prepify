@@ -87,7 +87,7 @@ function pulledQuestions(d) {
       it.answerFrom.push(source);
     });
     if (it.category === undefined && q.category && q.category !== 'Other') it.category = q.category;
-    it.round_type = it.round_type || q.round_type;
+    it.round_type = it.round_type || roundName(q.round_type);
     it.difficulty = it.difficulty || q.difficulty;
     const role = x ? x.role : q.role_title;
     if (role && role !== 'General') it.roles.add(role);
@@ -163,6 +163,7 @@ const ROUND_TYPES = [
   ['HR', /\b(hr|human resources?)\b/i],
   ['Behavioural', /\b(behaviou?ral|bar raiser|culture fit)\b/i],
   ['Case study', /\bcase (study|interview)\b/i],
+  ['Puzzles', /\bpuzzles?\b/i],
   ['Resume screening', /\b(resume|cv|profile) (screening|shortlisting)\b/i],
   ['Coding', /\b(coding|dsa|programming)\b/i],
   ['Technical', /\b(technical|tech)\b/i]
@@ -170,11 +171,13 @@ const ROUND_TYPES = [
 const NOT_A_ROUND = /\b(questions?|experiences?|tips?|preparation|prepare|conclusion|verdict|result|overview|process)\b/i;
 const NEGATED = /\b(no|not|without|skipped|never|instead of|wasn't|isn't|didn't have)\b[^.,;]{0,25}$/i;
 
+// One name per kind of round: "Online Test", "Technical Interview 2" and the AI's labels would each be their own filter.
+const roundName = (t) => (t && !NOT_A_ROUND.test(t) && (ROUND_TYPES.find(([, re]) => re.test(t)) || [])[0]) || undefined;
+
 // The rounds one candidate named, in the order they gave them: [type, type...]
 function roundsOf(x) {
   const listed = (x.rounds || []).map(r => String(r.name || '').replace(/^\s*round\s*\d+\s*[:.\-–(]*\s*/i, '').trim())
-    .filter(n => n && !NOT_A_ROUND.test(n))
-    .map(n => (ROUND_TYPES.find(([, re]) => re.test(n)) || [])[0]).filter(Boolean);
+    .map(roundName).filter(Boolean);
   // and the rounds the write-up names outright ("Round 2 was technical", "an HR interview")
   const text = String(x.process || '');
   const found = [];

@@ -97,6 +97,11 @@ const tests = {
     const d = data([q('Reverse a string', 'A'), q('Tell me about yourself', 'A'), q('Why SQL?', 'A', [], { round_type: 'Technical' }), q('Puzzle talk', 'A', [], { round_type: 'HR' })], [], { rounds: ['HR'] });
     same(curate(d).filter(x => x.fit.length).map(x => x.text).sort(), ['Puzzle talk', 'Tell me about yourself']);
   },
+  'a site\'s own round headings become one name per round'() {
+    const list = curate(data([q('A one', 'A', [], { round_type: 'Online Test' }), q('B two', 'A', [], { round_type: 'Technical Interview 2' }), q('C three', 'A', [], { round_type: 'Interview questions' })], [], { rounds: ['Technical'] }));
+    same(Object.fromEntries(list.map(x => [x.text, x.round_type || null])), { 'B two': 'Technical', 'A one': 'Online assessment', 'C three': null });
+    same(list[0].fit, ['Technical round']);
+  },
   'missing dates and roles, and nothing pulled'() {
     same(curate(data([])), []); same(curate(data([], [xp('A', [], { date: undefined, role: undefined })])), []);
     assert.equal(xpTime({}), 0); assert.equal(xpTime({ date: 'sometime' }), 0); assert.equal(xpTime({ date: '2999-01-01' }), 0);
@@ -135,4 +140,4 @@ for (const [name, run] of Object.entries(tests)) {
 @pytest.mark.skipif(not shutil.which('node'), reason='needs Node to run the browser code')
 def test_curate():
     r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=ROOT, timeout=60)
-    assert r.returncode == 0 and r.stdout.count('ok   ') == 16, r.stdout + r.stderr
+    assert r.returncode == 0 and r.stdout.count('ok   ') == 17, r.stdout + r.stderr
