@@ -28,8 +28,9 @@ vm.runInContext('let store = { companies: {} }; const saveStore = () => {};' + p
 
 // every page script with a stand-in for the browser, to read the HTML the page would build
 const any = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () {} : any), set: () => true, apply: () => any, construct: () => any });
+let onMessage;
 const web = vm.createContext({ console, URL, URLSearchParams, document: any, localStorage: any, sessionStorage: any, indexedDB: any, BroadcastChannel: any, MutationObserver: any,
-  location: { origin: 'http://localhost', search: '', pathname: '/', hash: '' }, history: any, navigator: any, addEventListener() {}, matchMedia: () => ({ matches: false }), setTimeout() {}, setInterval() {}, clearTimeout() {} });
+  location: { origin: 'http://localhost', search: '', pathname: '/', hash: '' }, history: any, navigator: any, addEventListener: (type, fn) => { if (type === 'message') onMessage = fn; }, matchMedia: () => ({ matches: false }), setTimeout() {}, setInterval() {}, clearTimeout() {} });
 vm.runInContext('var window = globalThis;', web);
 [...fs.readFileSync('templates/search.html', 'utf8').matchAll(/src="\/static\/(\w+\.js)"/g)].forEach(m => vm.runInContext(fs.readFileSync('static/' + m[1], 'utf8'), web));
 
@@ -99,8 +100,42 @@ const tests = {
   },
   'a site\'s own round headings become one name per round'() {
     const list = curate(data([q('A one', 'A', [], { round_type: 'Online Test' }), q('B two', 'A', [], { round_type: 'Technical Interview 2' }), q('C three', 'A', [], { round_type: 'Interview questions' })], [], { rounds: ['Technical'] }));
-    same(Object.fromEntries(list.map(x => [x.text, x.round_type || null])), { 'B two': 'Technical', 'A one': 'Online assessment', 'C three': null });
+    same(Object.fromEntries(list.map(x => [x.text, [...x.rounds]])), { 'B two': ['Technical'], 'A one': ['Online assessment'], 'C three': [] });
     same(list[0].fit, ['Technical round']);
+  },
+  'a question asked in several rounds is found under each of them'() {
+    const add = (round_type, more_rounds) => fn('addCapture')({ source: 'G', company_name: 'Rounds', url: 'https://g/1', questions: [{ text: 'Why this job?', round_type, more_rounds }, { text: 'Only HR', round_type: 'HR' }] });
+    add('HR'); add('Technical Interview', ['Online Test']); add('HR');
+    const d = data([...fn('store').companies.rounds.questions, q('Why this job?', 'B', [], { round_type: 'Managerial round' })], [], { rounds: ['Managerial'] });
+    const list = curate(d), why = list.find(x => x.text === 'Why this job?');
+    same([...why.rounds], ['HR', 'Technical', 'Online assessment', 'Managerial']); same(why.fit, ['Managerial round']);
+    web.list = list;
+    const count = (round) => vm.runInContext(`qView = { kind: 'questions', by: 'best', ...NO_FILTER, shown: {}, list, xps: [] }; [matching({ round: '${round}' }).length, +filterChips().rows.match(/data-value="${round}">[^<]*<span>(\\d+)/)[1]]`, web);
+    same(count('HR'), [2, 2]); same(count('Technical'), [1, 1]); same(count('Managerial'), [1, 1]);
+    // what someone reported counts before what the AI tidying finds typical
+    same(curate(data([q('A', 'A', [], { round_type: 'HR', likely_round: 'Coding' }), q('B', 'A', [], { likely_round: 'Coding' })])).map(x => [...x.rounds]), [['HR'], ['Coding']]);
+  },
+  'pulls: outcomes survive a refresh, and nothing reaches the next person'() {
+    const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
+    web.sessionStorage = box(); web.localStorage = box();
+    const js = (s) => vm.runInContext(s, web);
+    const kept = (s) => JSON.parse(js(`JSON.stringify(${s})`) ?? 'null');
+    js(`store = { companies: {} }; lastData = null;
+        const person = (email) => { auth.user = { email }; openPulls(email); adoptAiPref(email); };
+        const leave = () => { auth.user = null; dropPulls(); pullTab = null; keepPulls(); };
+        const refresh = () => { keepPulls(); Object.keys(pulls).forEach(k => delete pulls[k]); pullTab = null; };`);
+    const update = (run, status, site = 'G') => onMessage({ source: js('window'), data: { source: 'prepify-ext', type: 'research:update', run, company: 'Acme', site, status,
+      payload: { source: site, company_name: 'Acme', url: 'https://g/1', questions: [{ text: 'What is SQL?' }] } } });
+    js("person('a'); setAiPref('on'); pulls['acme|G'] = { status: 'working' }; pulls['acme|H'] = { status: 'timeout' }");
+    const run = js('pullTab.run');
+    js("refresh(); person('a')");
+    same([kept("pulls['acme|G'].status"), kept("pulls['acme|H'].status"), js('pullTab.run')], ['cancelled', 'timeout', run]);
+    js("refresh(); person('b')");                                    // the account changed while this tab was reloading
+    same(kept('pulls'), {}); assert.equal(js('aiPref()'), null);
+    update(run, 'done'); update(run, 'login-cleared'); same(kept('[store.companies, pulls]'), [{}, {}]);
+    js('leave()'); assert.equal(js("sessionStorage.getItem(PULLS_KEY)"), null);
+    js("person('a')"); assert.equal(js('aiPref()'), 'on'); assert.notEqual(js('pullTab.run'), run);
+    update(js('pullTab.run'), 'done'); assert.equal(js('store.companies.acme.questions.length'), 1);
   },
   'missing dates and roles, and nothing pulled'() {
     same(curate(data([])), []); same(curate(data([], [xp('A', [], { date: undefined, role: undefined })])), []);
@@ -169,4 +204,4 @@ for (const [name, run] of Object.entries(tests)) {
 @pytest.mark.skipif(not shutil.which('node'), reason='needs Node to run the browser code')
 def test_curate():
     r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=ROOT, timeout=60)
-    assert r.returncode == 0 and r.stdout.count('ok   ') == 20, r.stdout + r.stderr
+    assert r.returncode == 0 and r.stdout.count('ok   ') == 22, r.stdout + r.stderr

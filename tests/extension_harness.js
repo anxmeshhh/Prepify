@@ -78,6 +78,28 @@ const cases = {
     b.answer = undefined;                      // an old Prepify tab that never answers
     assert.strictEqual((await save()).ok, false);
   },
+  async 'every update says whose pull it is, and a new person stops the last one'() {
+    const b = browser();
+    const pull = async (run, sites = ['Glassdoor']) => { await b.send(1, { type: 'research:start', run, company: 'TCS', sites }); return b.nextTab - 1; };
+    const first = await pull('A');
+    await pull('A');
+    assert.strictEqual(b.reading().length, 1, 'the same person asking twice is one job');
+    const g = await pull('A', ['GeeksforGeeks']);
+    await b.send(g, { type: 'research:queue', urls: urls(1) });
+    await b.send(b.nextTab - 1, { type: 'research:partial', payload });
+    assert.deepStrictEqual([b.last().status, b.last().run], ['done', 'A']);
+    const second = await pull('B');
+    assert.ok(!b.tabs.has(first) && b.tabs.has(second), 'the old tab is closed, a new one reads');
+    await b.send(second, { type: 'research:result', status: 'login' });
+    assert.deepStrictEqual([b.last().status, b.last().run], ['login', 'B']);
+    await b.send(1, { type: 'login:open', run: 'C', site: 'Glassdoor', company: 'TCS' });
+    const third = b.nextTab - 1;
+    assert.notStrictEqual(third, second, 'someone else gets their own sign-in tab');
+    await b.send(second, { type: 'login:cleared' });
+    assert.deepStrictEqual([b.last().status, b.last().run], ['login-cleared', 'B']);
+    await b.send(third, { type: 'login:cleared' });
+    assert.strictEqual(b.last().run, 'C');
+  },
   async 'timeout after the worker was suspended'() {
     const b = browser();
     const tab = await b.start('GeeksforGeeks');

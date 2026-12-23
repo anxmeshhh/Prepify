@@ -65,6 +65,16 @@ function xpTime(x) {
 }
 const byDateDesc = (a, b) => xpTime(b) - xpTime(a);
 
+// ---------- the rounds a question was asked in ----------
+// Saved as the site worded them: the first in round_type, any others in more_rounds.
+const reportedRounds = (q) => [q.round_type, ...(q.more_rounds || [])].filter(Boolean);
+function addRounds(into, q) {
+  reportedRounds(q).forEach(r => {
+    if (!into.round_type) into.round_type = r;
+    else if (!reportedRounds(into).includes(r)) into.more_rounds = [...(into.more_rounds || []), r];
+  });
+}
+
 // ---------- every question once ----------
 // One entry per question: its sources, all its answers and who gave them, and how many experiences include it.
 function pulledQuestions(d) {
@@ -76,7 +86,7 @@ function pulledQuestions(d) {
     let it = seen.get(k);
     if (!it) {
       it = { text: q.text, group: q.group || norm(q.text), answers: [], answerFrom: [], sources: new Set(), links: new Map(),
-             url, experiences: new Set(), roles: new Set(), at: 0 };
+             url, experiences: new Set(), roles: new Set(), rounds: new Set(), at: 0 };
       seen.set(k, it);
     }
     it.sources.add(source);
@@ -87,7 +97,8 @@ function pulledQuestions(d) {
       it.answerFrom.push(source);
     });
     if (it.category === undefined && q.category && q.category !== 'Other') it.category = q.category;
-    it.round_type = it.round_type || roundName(q.round_type);
+    reportedRounds(q).map(roundName).filter(Boolean).forEach(r => it.rounds.add(r));
+    it.likely_round = it.likely_round || roundName(q.likely_round);
     it.difficulty = it.difficulty || q.difficulty;
     const role = x ? x.role : q.role_title;
     if (role && role !== 'General') it.roles.add(role);
@@ -96,7 +107,10 @@ function pulledQuestions(d) {
   };
   (d.questions || []).forEach(q => add(q, q.source, q.url));
   (d.experiences || []).forEach(x => (x.questions || []).forEach(q => add(q, x.source, x.url, x)));
-  return [...seen.values()];
+  const all = [...seen.values()];
+  // nobody said which round: go by the one the AI tidying finds typical
+  all.forEach(it => { if (!it.rounds.size && it.likely_round) it.rounds.add(it.likely_round); });
+  return all;
 }
 
 // ---------- does it fit the search ----------
@@ -118,7 +132,7 @@ function searchFit(q, p) {
   const out = [];
   if (p.role && [...q.roles].some(r => roleFits(r, p.role))) out.push(p.role);
   // the site or the tidy-up named the round: go by that; otherwise by the subjects usually asked in it
-  const round = (p.rounds || []).find(r => q.round_type ? norm(q.round_type) === norm(r) : (ROUND_SUBJECTS[r] || []).includes(q.subject));
+  const round = (p.rounds || []).find(r => q.rounds.size ? [...q.rounds].some(x => norm(x) === norm(r)) : (ROUND_SUBJECTS[r] || []).includes(q.subject));
   if (round) out.push(/round|assessment|discussion|study|puzzles/i.test(round) ? round : `${round} round`);
   (p.topics || []).forEach(t => { if (rxFor(t.pattern).test(q.text)) out.push(t.name); });
   return out;
