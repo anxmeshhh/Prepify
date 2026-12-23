@@ -9,7 +9,7 @@ Type a query the way you would on Google, for example `Target Corporation interv
 - The server is **stateless**. It only parses search queries and handles optional sign-in. It stores nothing.
 - Everything you pull, write or tick goes straight into **your own browser, on your computer** (IndexedDB), and stays there until you delete it or sign out. That includes practice answers, briefs, checklist progress, the job description and, if you added one, your resume text and its analysis.
 - The home page lists **your companies**, with a button to continue and a button to delete each one. **Delete all saved prep** in the side panel removes everything at once.
-- **Signing out erases your saved prep** from that browser, in every open Prepify tab. Do this on a shared computer. If your sign-in only runs out (you closed the browser, or Prepify restarted), your prep stays saved but hidden until you sign in with the same Google account. Another Google account never sees it.
+- **Signing out erases your saved prep** from that browser, in every open Prepify tab. Do this on a shared computer. If your sign-in only runs out (you closed the browser), your prep stays saved but hidden until you sign in with the same Google account. Another Google account never sees it.
 - It is saved in one browser only and is not backed up: clearing the browser's site data removes it too. Use **Download PDF** to keep a copy.
 - Prepify never sees your Glassdoor or AmbitionBox password. The extension reads those sites through your own Chrome, where you are already signed in.
 
@@ -38,7 +38,7 @@ Google sign-in works out of the box: Prepify's client ID is built in.
 
 1. In Google Cloud Console, go to **APIs & Services → Credentials → Create credentials → OAuth client ID** and choose **Web application**.
 2. Add `http://localhost:5000` as an authorised JavaScript origin.
-3. Copy `.env.example` to `.env` and set `GOOGLE_CLIENT_ID` (it overrides the built-in one), plus any long random `PREPIFY_SECRET` so sign-ins survive restarts. `.env` is git-ignored, and no client secret is needed. Then run `python app.py`.
+3. Copy `.env.example` to `.env` and set `GOOGLE_CLIENT_ID` (it overrides the built-in one). `.env` is git-ignored, and no client secret is needed. Then run `python app.py`.
 
 ### Load the extension (needed for pulling)
 
