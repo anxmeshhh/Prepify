@@ -1,0 +1,3 @@
+# Windows needs CRLF in start.bat and Mac/Linux need LF in start.sh, also in GitHub's ZIP download
+start.bat text eol=crlf
+start.sh text eol=lf

@@ -23,16 +23,15 @@ You need Google Chrome on a computer.
 3. If Windows warns you, click **More info → Run anyway**. The app isn't code-signed, so Windows doesn't recognise it.
 
 <a id="run-it"></a>
-**Mac, Linux, or if Windows blocks the app** (needs [Python](https://www.python.org/downloads/) and [Git](https://git-scm.com/downloads))
+**Mac, Linux, or if Windows blocks the app**
 
-```bash
-git clone https://github.com/anxmeshhh/Prepify.git
-cd Prepify
-python -m pip install -r requirements.txt
-python app.py
-```
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH**.
+2. On this page, click **Code → Download ZIP**, then unzip it. Or use Git: `git clone https://github.com/anxmeshhh/Prepify.git`
+3. Start it from the unzipped folder:
+   - **Windows:** double-click **`start.bat`**.
+   - **Mac or Linux:** open a terminal in the folder and run `bash start.sh`.
 
-On Mac and Linux, you may need to type `python3` instead of `python`.
+The first start installs what Prepify needs, so it takes longer and needs internet. Use the same file every time.
 
 Prepify opens at **http://localhost:5000**. Keep its black window (or terminal) open while you use it.
 
@@ -69,9 +68,9 @@ You can also add the key by hand, then restart Prepify:
 | How you run it | Where the key goes |
 | --- | --- |
 | `Prepify.exe` | `prepify-settings.txt`, next to the app |
-| `python app.py` | `.env` (copy `.env.example` to make it) |
+| `start.bat` or `start.sh` | `.env`, in the main Prepify folder |
 
-In both files, the line is `GROQ_API_KEY=your_key`. Keep your key private: never share or upload a file that has it.
+If the file isn't there, create it. In both files, the line is `GROQ_API_KEY=your_key`. Git ignores both files, so your key isn't uploaded by accident. Still, never share a file or folder that has your key in it.
 
 With AI assist on, your searches, pulled questions and job descriptions are sent to Groq. Your resume is sent only for the AI resume match, and a practice answer only when you ask for feedback on it.
 
@@ -83,19 +82,21 @@ Nothing to set up. It works as long as you open Prepify at `http://localhost:500
 
 | Problem | What to do |
 | --- | --- |
-| Windows blocks the app and there is no **Run anyway** | [Run it with Python](#run-it) instead |
+| Windows blocks the app and there is no **Run anyway** | [Use `start.bat`](#run-it) instead |
 | "Port 5000 is being used by another program" | Close that program, then start Prepify again |
 | Sites don't pull | Check that the extension is on, then reload the Prepify tab |
 | Google sign-in fails | Use `http://localhost:5000` and turn off any VPN |
 
-**Updating the Windows app:** download the ZIP again, copy your old `prepify-settings.txt` into the new `desktop_app`, then remove the old extension in Chrome and load the one from the new folder. Don't sign out first, or your saved prep is erased.
+**Updating `Prepify.exe`:** download the ZIP again, copy your old `prepify-settings.txt` into the new `desktop_app`, then remove the old extension in Chrome and load the one from the new folder. Don't sign out first, or your saved prep is erased.
+
+**Updating `start.bat` or `start.sh`:** do the same with your `.env` file and the main `extension` folder. If you used Git, run `git pull` and reload the extension in Chrome instead.
 
 ## For developers
 
 Prepify is a Flask app with a plain JavaScript front end and a Chrome extension. The other settings are explained in `.env.example`.
 
 ```bash
-python -m pip install pytest pyinstaller
+python -m pip install -r requirements.txt pytest pyinstaller
 python -m pytest tests        # run the tests
 python build_exe.py           # rebuild desktop_app/ (deletes the old folder, with any key saved in it)
 ```
