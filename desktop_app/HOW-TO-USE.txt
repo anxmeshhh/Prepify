@@ -29,7 +29,8 @@ You don't need Python, VS Code or anything else installed.
    a. Create a key at https://console.groq.com/keys (sign in, "Create API key", copy it).
    b. Either paste it in the box Prepify shows when it starts (it's saved for you), or
       open prepify-settings.txt with Notepad and paste it after  GROQ_API_KEY=
-      then save the file and start Prepify.exe again.
+      then save the file and start Prepify.exe again. (If the file isn't there, make a text
+      file with that name and put the line GROQ_API_KEY=your_key in it.)
    Without a key everything except the AI features still works.
 
 4. USE IT
@@ -52,9 +53,8 @@ UPDATING FROM AN OLDER PREPIFY
 
 PROBLEMS
 - Windows blocks Prepify.exe, there is no "Run anyway", and the message mentions Smart App
-  Control: this PC can't run Prepify.exe as it is, because the app isn't code-signed. Ask
-  Animesh, or run Prepify from its source code with Python
-  (https://github.com/anxmeshhh/Prepify, "Run it").
+  Control: this PC can't run Prepify.exe as it is, because the app isn't code-signed. Use
+  start.bat instead: https://github.com/anxmeshhh/Prepify, under "Install".
 - "Port 5000 is being used by another program": close that program and start Prepify again.
 - Using a VPN? Turn it off if a site refuses to load.
 - Google sign-in doesn't work: open Prepify at http://localhost:5000 (the address it opens by

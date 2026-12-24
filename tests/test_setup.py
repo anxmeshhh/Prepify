@@ -60,11 +60,11 @@ def test_setup_is_refused_on_a_hosted_copy(local, monkeypatch):
 
 
 def test_shared_settings_files_carry_no_key():
-    """The settings file shipped to users (and the copy in desktop_app/) must never contain a real key."""
+    """The settings file shipped to users must never contain a real key, and git must never pick up a user's own copy."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for rel in ('packaging/prepify-settings.txt', 'desktop_app/prepify-settings.txt'):
-        p = os.path.join(root, rel)
-        if os.path.exists(p):
-            lines = [ln.strip() for ln in open(p, encoding='utf-8').read().splitlines() if not ln.lstrip().startswith('#')]
-            assert 'GROQ_API_KEY=' in lines, f'{rel}: the key line must be empty'
-            assert not any('gsk_' in ln for ln in lines), f'{rel} contains a Groq key'
+    text = open(os.path.join(root, 'packaging', 'prepify-settings.txt'), encoding='utf-8').read()
+    lines = [ln.strip() for ln in text.splitlines() if not ln.lstrip().startswith('#')]
+    assert 'GROQ_API_KEY=' in lines, 'the key line must be empty'
+    assert not any('gsk_' in ln for ln in lines), 'the shipped file contains a Groq key'
+    ignored = open(os.path.join(root, '.gitignore'), encoding='utf-8').read().splitlines()
+    assert 'desktop_app/prepify-settings.txt*' in ignored and '.env' in ignored
