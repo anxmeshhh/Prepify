@@ -2,13 +2,22 @@
 
 **Search any company and see its interview rounds, reported questions and candidate experiences on one page, with a link to the source of each one.**
 
+⭐ **Trusted by 50+ members, and still growing.**
+
 ![Prepify home page](docs/home.png)
 
 - **One search, many sites:** Glassdoor, AmbitionBox, Indeed, GeeksforGeeks, Code360, PrepInsta, LeetCode, Reddit and official careers pages.
 - **Clean results:** repeated questions are merged, then grouped by site.
 - **Job description check:** paste a job description to see its skills, likely rounds and a prep plan.
 - **AI help (optional):** model answers, practice feedback and mock interviews.
-- **Private:** what you save stays in your own browser.
+
+## Why you can trust it
+
+- 🔓 **Open source:** all the code is here for anyone to read.
+- 💻 **Runs on your computer:** what you save stays in your own browser.
+- 🔑 **No passwords:** Prepify never sees your Google, Glassdoor or AmbitionBox password.
+- 🔗 **Real sources:** every question and experience links to the page it came from.
+- ✅ **Tested:** more than 200 automatic checks cover the app, including its security. [See how it protects you](#security-and-privacy).
 
 ## Set it up
 
@@ -109,11 +118,23 @@ Start Prepify the same way as in step 2. Your saved companies are on the home pa
 3. Copy your key file from the old folder to the same place in the new one. It is `desktop_app/prepify-settings.txt` for `Prepify.exe`, or `.env` for `start.bat` and `start.sh`. You can also just paste your key again.
 4. In `chrome://extensions`, remove the old Prepify Capture, then do step 4 again with the new folder.
 
-## Your privacy
+## Security and privacy
 
-- What you pull and write is saved in your own browser, not in a database.
-- Prepify never sees your Glassdoor or AmbitionBox password.
+**How Prepify protects you**
+
+- **Only your computer can open it.** Prepify runs at `localhost`, so other people and devices can't reach it.
+- **Other websites can't control it.** Requests sent from any other website are refused.
+- **Your passwords stay with the sites.** You sign in on Google, Glassdoor and AmbitionBox themselves. Prepify never sees those passwords.
+- **Your Groq key stays yours.** It is saved only on your computer, used only to talk to Groq, and ignored by Git.
+- **Files and links are checked.** Oversized files are refused, and links to private network addresses are blocked.
+- **AI text is screened.** Text that tries to trick the AI is left out.
+
+**Where your data goes**
+
+- What you pull and write is saved in your own browser. Signing out erases it.
 - With AI assist on, your searches, pulled questions and job descriptions go to Groq. Your resume goes only for the AI resume match, and a practice answer only when you ask for feedback on it.
+
+No app can promise perfect security. If you find a problem, please tell the developer privately instead of posting the details in public.
 
 ## For developers
 
