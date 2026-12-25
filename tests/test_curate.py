@@ -1,4 +1,4 @@
-"""The curated results (static/curate.js): one entry per question, honest counts, plain ranking, the reported process.
+"""The curated results (src/static/curate.js): one entry per question, honest counts, plain ranking, the reported process.
 The real file runs in Node with made-up data. Run: python -m pytest tests"""
 import os
 import shutil
@@ -20,7 +20,7 @@ const q = (text, source, answers = [], more = {}) => ({ text, source, answers, u
 const xp = (source, texts, more = {}) => ({ source, url: `https://${source}/xp`, questions: texts.map(text => ({ text, answers: [] })), created_at: '2026-06-01T00:00:00Z', ...more });
 const data = (questions, experiences = [], parsed = {}) => ({ questions, experiences, parsed });
 
-// what the extension sends goes through the page's own saving code (static/search.js), run here without the page
+// what the extension sends goes through the page's own saving code (src/static/search.js), run here without the page
 const page = fs.readFileSync('static/search.js', 'utf8').replace(/\r/g, '');
 const part = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
 vm.runInContext('let store = { companies: {} }; const saveStore = () => {};' + part('// Glassdoor glues', '// ---------- presenting messy') +
@@ -203,5 +203,5 @@ for (const [name, run] of Object.entries(tests)) {
 
 @pytest.mark.skipif(not shutil.which('node'), reason='needs Node to run the browser code')
 def test_curate():
-    r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=ROOT, timeout=60)
+    r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=os.path.join(ROOT, 'src'), timeout=60)
     assert r.returncode == 0 and r.stdout.count('ok   ') == 22, r.stdout + r.stderr

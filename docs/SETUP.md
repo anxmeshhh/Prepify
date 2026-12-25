@@ -47,7 +47,7 @@ The key turns on the AI features. You can click **Skip for now** and still use e
 3. Click **Create API key**, give it any name and copy the key. It starts with `gsk_`.
 4. Paste it into the box in Prepify and click **Save key**.
 
-![Arrows pointing to the Groq link, the box for the key and the Save key button](../static/guide/groq-key.png)
+![Arrows pointing to the Groq link, the box for the key and the Save key button](../src/static/guide/groq-key.png)
 
 ✅ **It worked if** you see "Groq key saved. AI features are ready."
 
@@ -59,11 +59,11 @@ The extension is what brings questions from the sites into Prepify.
 
 **1.** In Chrome, type `chrome://extensions` in the address bar and press Enter. Then turn on **Developer mode** (top right).
 
-![Arrow pointing to the Developer mode switch at the top right](../static/guide/extension-1.png)
+![Arrow pointing to the Developer mode switch at the top right](../src/static/guide/extension-1.png)
 
 **2.** Click **Load unpacked** (top left).
 
-![Arrow pointing to the Load unpacked button at the top left](../static/guide/extension-2.png)
+![Arrow pointing to the Load unpacked button at the top left](../src/static/guide/extension-2.png)
 
 A window opens. Go to your Prepify folder, choose the `extension` folder and click **Select Folder**:
 
@@ -76,7 +76,7 @@ Your Prepify folder
 
 **3.** **Prepify Capture** appears in your list. Go back to the Prepify tab and reload it.
 
-![Arrow pointing to Prepify Capture in the list of extensions](../static/guide/extension-3.png)
+![Arrow pointing to Prepify Capture in the list of extensions](../src/static/guide/extension-3.png)
 
 ✅ **It worked if** Prepify Capture is there and its switch is on.
 

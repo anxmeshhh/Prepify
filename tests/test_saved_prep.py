@@ -1,4 +1,4 @@
-"""Saved prep (static/store.js): kept after a reload, separate per account, erased on sign-out, two tabs, storage full.
+"""Saved prep (src/static/store.js): kept after a reload, separate per account, erased on sign-out, two tabs, storage full.
 The real file runs in Node, one context per "tab", over a small stand-in for IndexedDB.
 Run: python -m pytest tests"""
 import os
@@ -172,5 +172,5 @@ const tests = {
 
 @pytest.mark.skipif(not shutil.which('node'), reason='needs Node to run the browser code')
 def test_saved_prep():
-    r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=ROOT, timeout=60)
+    r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=os.path.join(ROOT, 'src'), timeout=60)
     assert r.returncode == 0 and r.stdout.count('ok   ') == 11, r.stdout + r.stderr

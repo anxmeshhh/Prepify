@@ -1,4 +1,4 @@
-"""Build Prepify.exe for sharing (Windows): python build_exe.py
+"""Build Prepify.exe for sharing (Windows): python packaging/build_exe.py
 
 Makes desktop_app/ (the folder people copy) with
   Prepify.exe            the app (double-click: starts Prepify and opens http://localhost:5000)
@@ -14,7 +14,7 @@ import os
 import shutil
 import sys
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, 'dist')
 OUT = os.path.join(ROOT, 'desktop_app')
 SEP = ';' if os.name == 'nt' else ':'
@@ -26,11 +26,11 @@ def main():
     except ImportError:
         sys.exit('PyInstaller is not installed. Run: pip install pyinstaller')
     PyInstaller.__main__.run([
-        os.path.join(ROOT, 'app.py'),
+        os.path.join(ROOT, 'src', 'app.py'),
         '--name', 'Prepify', '--onefile', '--console', '--noconfirm', '--clean',
         '--distpath', DIST, '--workpath', os.path.join(ROOT, 'build'), '--specpath', os.path.join(ROOT, 'build'),
-        '--add-data', f'{os.path.join(ROOT, "templates")}{SEP}templates',
-        '--add-data', f'{os.path.join(ROOT, "static")}{SEP}static',
+        '--add-data', f'{os.path.join(ROOT, "src", "templates")}{SEP}templates',
+        '--add-data', f'{os.path.join(ROOT, "src", "static")}{SEP}static',
         '--hidden-import', 'waitress',
         # big packages that may be installed alongside but Prepify never uses
         *[x for m in ('PyQt5', 'PyQt6', 'PySide2', 'PySide6', 'tkinter', 'matplotlib', 'numpy', 'pandas', 'scipy',

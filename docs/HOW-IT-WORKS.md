@@ -44,10 +44,19 @@ They run on your own free Groq key: tidier questions, a company brief, model ans
 
 Prepify is a Flask app with a plain JavaScript front end and a Chrome extension. The other settings are explained in `.env.example`.
 
+| Folder | What is in it |
+| --- | --- |
+| `src/` | The app: Python code, web pages (`templates/`) and styles, scripts and pictures (`static/`) |
+| `extension/` | The Chrome extension |
+| `desktop_app/` | The ready-to-use Windows app |
+| `packaging/` | Builds the Windows app |
+| `tests/` | Automatic checks |
+| `docs/` | These pages and their pictures |
+
 ```bash
 python -m pip install -r requirements.txt pytest pyinstaller
 python -m pytest tests        # run the tests
-python build_exe.py           # rebuild desktop_app/ (deletes the old folder, with any key saved in it)
+python packaging/build_exe.py  # rebuild desktop_app/ (deletes the old folder, with any key saved in it)
 ```
 
 ---
