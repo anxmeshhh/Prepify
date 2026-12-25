@@ -20,22 +20,37 @@ Do these 6 steps once, from top to bottom. You need a computer with Google Chrom
 
 ## Step 2: Start Prepify
 
-**On Windows**
+### On Windows
 
 1. Open the `desktop_app` folder.
 2. Double-click **`Prepify.exe`**.
 3. If you see "Windows protected your PC", click **More info**, then **Run anyway**. Windows shows this because the app isn't code-signed.
 
+### On a Mac
+
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer.
+2. Move the extracted **Prepify-main** folder to **Documents**.
+3. Open **Terminal**: press **Cmd + Space**, type `Terminal` and press Enter.
+4. Paste this line and press Enter. If your Mac asks to let Terminal open Documents, click **Allow**.
+
+   ```bash
+   cd ~/Documents/Prepify-main && bash start.sh
+   ```
+
+The first start needs internet and can take a few minutes. Next time, do only steps 3 and 4.
+
+**If it says port 5000 is being used:** open **System Settings → General → AirDrop & Handoff**, turn off **AirPlay Receiver**, then do step 4 again.
+
 <a id="run-it"></a>
 <details>
-<summary><b>On Mac or Linux, or if Windows blocks the app</b> (click to open)</summary>
+<summary><b>On Linux, or if Windows blocks the app</b> (click to open)</summary>
 
 1. On Windows, download [the full project](https://github.com/anxmeshhh/Prepify/archive/refs/heads/main.zip) and extract it: the Windows download has only the app.
 2. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH** while installing.
 3. Open the main Prepify folder, the one that has `start.bat` and `start.sh` in it.
 4. Start Prepify:
    - **Windows:** double-click **`start.bat`**.
-   - **Mac or Linux:** open a terminal in that folder, type `bash start.sh` and press Enter.
+   - **Linux:** open a terminal in that folder, type `bash start.sh` and press Enter.
 
 The first start needs internet and can take a few minutes.
 

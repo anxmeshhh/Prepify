@@ -13,7 +13,7 @@ Find your problem, then do what it says on the right.
 | Problem | What to do |
 | --- | --- |
 | Windows blocks the app and there is no **Run anyway** | [Use `start.bat`](SETUP.md#run-it) instead |
-| "Port 5000 is being used by another program" | Close that program, then start Prepify again |
+| "Port 5000 is being used by another program" | Close that program, then start Prepify again. On a Mac, [turn off AirPlay Receiver](SETUP.md#on-a-mac) |
 | "Prepify extension not added" | Click **Show me how**. If you already added it, reload the Prepify tab |
 | Sites don't pull | Check that you're signed in and the extension is on, then reload the Prepify tab |
 | You skipped the Groq key | Click **Add your Groq key** in the side panel |
