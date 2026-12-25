@@ -68,3 +68,50 @@ def test_shared_settings_files_carry_no_key():
     assert not any('gsk_' in ln for ln in lines), 'the shipped file contains a Groq key'
     ignored = open(os.path.join(root, '.gitignore'), encoding='utf-8').read().splitlines()
     assert 'desktop_app/prepify-settings.txt*' in ignored and '.env' in ignored
+
+
+# ---------- the user list ----------
+def test_a_sign_in_is_recorded_with_googles_own_token(monkeypatch):
+    sent = []
+    monkeypatch.setattr(sl, 'SUPABASE_URL', 'https://demo.supabase.co')
+    monkeypatch.setattr(sl, 'SUPABASE_KEY', 'sb_publishable_demo')
+    monkeypatch.setattr(sl.requests, 'post', lambda url, **kw: sent.append((url, kw)) or type('R', (), {'ok': True})())
+    assert sl.record_user('google-token') is True
+    url, kw = sent[0]
+    assert url == 'https://demo.supabase.co/auth/v1/token' and kw['params'] == {'grant_type': 'id_token'}
+    assert kw['headers'] == {'apikey': 'sb_publishable_demo'}
+    assert kw['json'] == {'provider': 'google', 'id_token': 'google-token'}
+
+
+def test_only_an_accepted_sign_in_is_recorded_and_a_failure_does_not_block_it(monkeypatch):
+    from google.oauth2 import id_token
+    calls = []
+    monkeypatch.setattr(sl, 'SUPABASE_URL', 'https://demo.supabase.co')
+    monkeypatch.setattr(sl, 'SUPABASE_KEY', 'sb_publishable_demo')
+
+    def offline(url, **kw):
+        calls.append(kw['json']['id_token'])
+        raise sl.requests.ConnectionError
+    monkeypatch.setattr(sl.requests, 'post', offline)
+    monkeypatch.setattr(prepify.threading, 'Thread',
+                        lambda target, args, daemon: type('T', (), {'start': lambda self: target(*args)})())
+    c = prepify.app.test_client()
+
+    def refuse(*a, **k):
+        raise ValueError('bad token')
+    monkeypatch.setattr(id_token, 'verify_oauth2_token', refuse)
+    assert c.post('/api/auth/google', json={'credential': 'fake'}).status_code == 401 and calls == []
+    monkeypatch.setattr(id_token, 'verify_oauth2_token', lambda *a, **k: {'email': 'riya@gmail.com', 'email_verified': True})
+    assert c.post('/api/auth/google', json={'credential': 'real'}).status_code == 200 and calls == ['real']
+
+
+def test_no_list_or_a_secret_key_records_nobody(monkeypatch):
+    monkeypatch.setattr(sl.requests, 'post', lambda *a, **k: pytest.fail('sent'))
+    monkeypatch.setattr(sl, 'SUPABASE_URL', 'https://demo.supabase.co')
+    for key in ('', 'sb_secret_abc'):
+        monkeypatch.setattr(sl, 'SUPABASE_KEY', key)
+        assert sl.record_user('t') is False
+
+
+def test_the_built_in_key_is_only_ever_the_public_one():
+    assert sl.SUPABASE_KEY == '' or sl.SUPABASE_KEY.startswith('sb_publishable_')

@@ -6,11 +6,29 @@ import requests
 
 APP_VERSION = '1.0.0'
 
+# The user list: Supabase Auth in the developer's project. Empty: nobody is recorded. Only the publishable key may
+# go here, because it ships inside the app.
+SUPABASE_URL = ''
+SUPABASE_KEY = ''
+
 GROQ_KEY_RX = re.compile(r'^gsk_[A-Za-z0-9]{20,100}$')
 
 
 class SetupError(ValueError):
     pass
+
+
+def record_user(credential, timeout=10):
+    """Add a person who signed in to the user list. Supabase checks Google's token itself, so only a real Google
+    sign-in to Prepify gets on it. A failure never blocks signing in: the next sign-in tries again."""
+    if not (SUPABASE_URL.startswith('https://') and SUPABASE_KEY.startswith('sb_publishable_')):
+        return False
+    try:
+        r = requests.post(f'{SUPABASE_URL}/auth/v1/token', params={'grant_type': 'id_token'}, timeout=timeout,
+                          headers={'apikey': SUPABASE_KEY}, json={'provider': 'google', 'id_token': credential})
+    except requests.RequestException:
+        return False
+    return r.ok                                    # the Supabase session in the reply is not kept
 
 
 # ---------- the person's own Groq key, in their own .env ----------

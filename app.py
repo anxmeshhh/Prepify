@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import sys
+import threading
 
 from flask import Flask, abort, jsonify, render_template, request, session
 from requests.adapters import HTTPAdapter
@@ -442,6 +443,7 @@ def auth_google():
     session.clear()
     session['user'] = {'name': info.get('name') or info.get('email'), 'email': info.get('email'),
                        'picture': info.get('picture')}
+    threading.Thread(target=setup_local.record_user, args=(credential,), daemon=True).start()
     return jsonify({'user': session['user']})
 
 
@@ -827,7 +829,6 @@ def main():
         return
     print(f'Prepify is running at {url}\nKeep this window open while you use it; close it to stop Prepify.')
     if not no_browser:
-        import threading
         threading.Timer(1.0, webbrowser.open, [url]).start()
     try:
         from waitress import serve

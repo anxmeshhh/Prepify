@@ -42,7 +42,8 @@ You don't need Python, VS Code or anything else installed.
 PRIVACY
 Everything you pull or write (and your job description and resume, if you add them) is saved in
 your own browser, on this computer, until you delete it or sign out. It is not sent to the
-Prepify team. On a shared computer, sign out when you finish: that erases it. If you only close
+Prepify team. When you sign in, your name, Gmail, profile photo and sign-in time are added to
+Prepify's user list, which only Animesh can see. On a shared computer, sign out when you finish: that erases it. If you only close
 the browser, it stays saved, and only your Google account can open it in Prepify.
 Your Groq key stays in prepify-settings.txt on your computer. Prepify never sees your passwords.
 
