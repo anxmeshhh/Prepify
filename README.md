@@ -24,7 +24,7 @@
 1. **Download:** click **Code → Download ZIP** at the top of this page, then extract it.
 2. **Start:** open `desktop_app` and double-click **`Prepify.exe`**.
 3. **Add the extension and Groq key:** Prepify shows what is missing. Click **Show me how** and follow the pictures.
-4. **Sign in with Google**, search a company and click **Pull all sources**.
+4. **Sign in with Google**, type a company and click **Search**.
 
 ### Prefer Git?
 

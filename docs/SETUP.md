@@ -95,7 +95,7 @@ Google may show the name **AgentRouteAI** instead of Prepify. That is expected: 
 ## Step 6: Search
 
 1. Type a company and role, for example `Accenture data analyst interview questions`.
-2. Click **Pull all sources** and wait for the results to come in.
+2. Click **Search** and wait while Prepify reads the sites. The results open by themselves.
 3. If a site shows **Sign in**, click it and sign in to that site, then try again.
 4. For AI help, click **Turn on AI assist** in the side panel.
 

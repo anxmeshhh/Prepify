@@ -621,7 +621,7 @@ async function pullFromServer(company, site) {
     noteDiag(site, needsUrl ? 'needs-url' : 'error', { detail: e.message });
     refreshBoxes();
     syncPullAgain(site, pulls[key].status);
-    if (needsUrl) askOfficialLink(company, why, e.body && e.body.tried);
+    if (needsUrl && !searching) askOfficialLink(company, why, e.body && e.body.tried);      // during a search its box asks afterwards
   }
 }
 
@@ -1086,6 +1086,67 @@ function setupAsciiMark(el) {
   });
 })();
 
+// ---------- a search: one loading screen until its sources have been read ----------
+let searching = null;                      // { started: the sources were asked, timer }
+async function search(q, again = false) {
+  q = q.trim();
+  if (!q || searching) return;
+  openSearching();
+  await go(q);
+  if (!searching) return;                  // left meanwhile
+  const d = signedIn() && lastParsed && lastParsed.query === q && lastData;
+  if (d && d.parsed.company && (again || !companyView(d).groups.some(hasData))) pullSources(companyName(d));
+  searching.started = true;
+  syncSearching();
+}
+
+function openSearching() {
+  const el = document.createElement('div');
+  el.id = 'search-modal';
+  el.className = 'modal';
+  el.tabIndex = -1;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-labelledby', 'search-title');
+  el.innerHTML = `<div class="modal-box">
+      <h2 id="search-title">Searching</h2>
+      <div id="search-now" role="status"><p class="ov-busy"><span class="spinner" aria-hidden="true"></span><b>Reading your search</b></p></div>
+      <ul class="search-list" id="search-list"></ul>
+      <div class="actions hidden" id="search-skip"><button class="btn small" type="button">Show what's ready</button></div>
+    </div>`;
+  document.body.appendChild(el);
+  // a site can be slow or stuck, so after a while there is a way out
+  searching = { started: false, timer: setTimeout(() => $('#search-skip').classList.remove('hidden'), 20000) };
+  $('#search-skip button').onclick = closeSearching;
+}
+
+function closeSearching() {
+  if (!searching) return;
+  clearTimeout(searching.timer);
+  searching = null;
+  $('#search-modal').remove();
+  $('#report').focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+  playEnter();
+}
+
+function syncSearching() {
+  if (!searching || !searching.started) return;
+  const v = signedIn() && lastParsed && lastData && lastData.parsed.company ? companyView(lastData) : null;
+  const now = v ? readingNow(v) : [];
+  if (!now.length) { closeSearching(); return; }
+  const asked = pullsOf(v);
+  const done = asked.length - now.length;
+  $('#search-title').textContent = `Getting ${v.name} ready`;
+  $('#search-now').innerHTML = `<p class="ov-busy"><span class="spinner" aria-hidden="true"></span><b>Reading ${sitesText(now)}</b></p>
+    <p class="search-count">${textBar(done, asked.length)}<span>${done} of ${asked.length} done</span></p>`;
+  $('#search-list').innerHTML = asked.map(p => {
+    const found = resultsIn(v.groups.find(g => g.name === p.name));
+    return `<li class="${p.status === 'working' ? 'now' : ''}"><b>${esc(p.name)}</b><span>${p.status === 'working' ? '<span class="spinner" aria-hidden="true"></span>Reading…'
+      : found ? `✓ ${plural(found, 'result')}` : esc((STATUS_INFO[p.status] || { text: 'Nothing found' }).text)}</span></li>`;
+  }).join('');
+}
+
 // Links inside Prepify are real links (Ctrl/middle-click opens a new tab); a plain click stays in the page.
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[data-nav]');
@@ -1102,6 +1163,7 @@ document.addEventListener('click', (e) => {
 window.addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
   const q = params.get('q');
+  closeSearching();
   practice.mock = null;                    // its questions belong to the page being left
   closePractice();
   q ? go(q, false, srcIn(params)) : showHome();
@@ -1195,6 +1257,7 @@ function rerender(src) {
   else render(lastData, src);
   if (restore) restore();
   aiSchedule();
+  syncSearching();
 }
 
 const companyName = (d) => d.company ? d.company.name : d.parsed.company;
@@ -1406,10 +1469,9 @@ function render(d, src = null) {
   if (!d.parsed.company) return noCompany();
   const v = companyView(d);
   let g = v.groups.find(x => x.name === src);
-  // no page chosen: the overview, unless all that was pulled is something it doesn't show
   const chosen = PAGES.some(([k]) => k === src) ? src : g ? 'original' : null;
   const some = v.qs.length + v.xs.length > 0;
-  const page = chosen || (some || !v.groups.some(hasData) ? 'overview' : 'original');
+  const page = chosen || 'overview';
   // Original results: the provider asked for, else the one with most
   if (page === 'original' && !(g && hasData(g))) g = v.groups.filter(hasData).sort((a, b) => resultsIn(b) - resultsIn(a))[0];
   const onSource = page === 'original' && !!g;
@@ -1521,11 +1583,12 @@ const overviewTabs = (o, v) => [['overview', 'Overview'], ['skills', 'Skills', o
   ['questions', 'Top questions', Math.min(v.qs.length, OVERVIEW.questions)], ['experiences', 'Experiences', Math.min(v.xs.length, OVERVIEW.experiences)]].filter(([, , n]) => n !== 0);
 
 // While sources are being read: which ones, how far along, and that this page follows.
+const sitesText = (names) => (names.length > 2 ? `${names.length} sites` : esc(listNames(names)));
 function readingHtml(v) {
   const now = readingNow(v);
   if (!now.length) return '';
   const all = pullsOf(v).length;
-  return `<p class="ov-busy"><span class="spinner" aria-hidden="true"></span><b>Reading ${esc(listNames(now))}</b>${textBar(all - now.length, all)}
+  return `<p class="ov-busy"><span class="spinner" aria-hidden="true"></span><b>Reading ${sitesText(now)}</b>${textBar(all - now.length, all)}
     <span>${all - now.length} of ${all} done. The overview updates as each one finishes.</span></p>`;
 }
 const skeleton = (title, widths) => `<section class="section"><h2>${title}</h2><div class="skel" aria-hidden="true">${widths.map(w => `<span style="width:${w}%"></span>`).join('')}</div></section>`;
@@ -1899,6 +1962,7 @@ function wireCards(name) {
 
 // re-render just what shows how the pulls are going (keeps scroll position)
 function refreshBoxes() {
+  syncSearching();
   if (!lastData || !signedIn()) return;
   syncPullAgain();
   const head = $('#dash-head');
@@ -2189,17 +2253,13 @@ function renderPanel(name, d) {
 }
 
 // ---------- wiring ----------
-$('#home-form').onsubmit = (e) => { e.preventDefault(); go($('#home-q').value); };
-$('#top-form').onsubmit = (e) => { e.preventDefault(); go($('#top-q').value); };
+$('#home-form').onsubmit = (e) => { e.preventDefault(); search($('#home-q').value); };
+$('#top-form').onsubmit = (e) => { e.preventDefault(); search($('#top-q').value); };
 $('#logo-home').onclick = (e) => { e.preventDefault(); history.pushState({}, '', '/'); showHome(); };
-$$('.example').forEach(c => c.onclick = () => { $('#home-q').value = c.textContent; go(c.textContent); });
+$$('.example').forEach(c => c.onclick = () => { $('#home-q').value = c.textContent; search(c.textContent); });
 
-$('#home-research').onclick = async () => {
-  const q = $('#home-q').value.trim();
-  if (!q) { $('#home-q').focus(); return; }
-  await go(q);
-  if (signedIn() && lastParsed && lastParsed.query === q && lastData.parsed.company) pullSources(companyName(lastData));
-};
+// reads every source again, also for a company with saved results
+$('#home-research').onclick = () => { $('#home-q').value.trim() ? search($('#home-q').value, true) : $('#home-q').focus(); };
 
 // ---------- dialogs and the keyboard ----------
 const topDialog = () => [...$$('.modal:not(.hidden)')].at(-1) || null;
@@ -2233,6 +2293,7 @@ document.addEventListener('keydown', (e) => {
   if (dialog && e.key === 'Escape' && DIALOG_ESCAPE[dialog.id]) DIALOG_ESCAPE[dialog.id](dialog);
   if (dialog && e.key === 'Tab') {                 // stay inside the dialog
     const stops = dialogStops(dialog);
+    if (!stops.length) e.preventDefault();
     const i = stops.indexOf(document.activeElement);
     const next = i < 0 ? 0 : e.shiftKey ? (i === 0 ? stops.length - 1 : -1) : (i === stops.length - 1 ? 0 : -1);
     if (stops.length && next >= 0) { e.preventDefault(); stops[next].focus(); }
