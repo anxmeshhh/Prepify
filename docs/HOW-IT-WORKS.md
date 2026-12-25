@@ -1,4 +1,10 @@
-[🏠 Home](../README.md) &nbsp;|&nbsp; [🛠️ Setup](SETUP.md) &nbsp;|&nbsp; **⚙️ How it works** &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; [❓ Help](HELP.md)
+<p align="center">
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-1f6feb?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-1f6feb?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-fab283?style=for-the-badge" /></a>
+  <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-1f6feb?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-1f6feb?style=for-the-badge" /></a>
+</p>
 
 # How Prepify works
 
@@ -61,4 +67,10 @@ python packaging/build_exe.py  # rebuild desktop_app/ (deletes the old folder, w
 
 ---
 
-[🏠 Home](../README.md) &nbsp;|&nbsp; [🛠️ Setup](SETUP.md) &nbsp;|&nbsp; **⚙️ How it works** &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; [❓ Help](HELP.md)
+<p align="center">
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-1f6feb?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-1f6feb?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-fab283?style=for-the-badge" /></a>
+  <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-1f6feb?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-1f6feb?style=for-the-badge" /></a>
+</p>
