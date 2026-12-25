@@ -322,7 +322,7 @@ function addCapture(payload, fallbackCompany) {
 }
 
 // ---------- auth (optional Google sign-in) ----------
-const auth = { clientId: null, user: null, ready: false, sources: {}, ai: null };
+const auth = { clientId: null, user: null, ready: false, sources: {}, ai: null, skills: [] };
 const signedIn = () => !!auth.user;
 
 async function loadAuth() {
@@ -332,6 +332,7 @@ async function loadAuth() {
     auth.user = r.user;
     auth.sources = r.sources || {};
     auth.ai = r.ai || null;
+    auth.skills = r.skills || [];
   } catch (e) { /* server offline: stay guest */ }
   if (auth.user) { openPulls(auth.user.email); adoptAiPref(auth.user.email); await openStore(auth.user.email); }      // saved prep is read only once we know whose it is
   auth.ready = true;
@@ -1441,7 +1442,7 @@ function wirePage(d, name) {
   });
   wirePdf();
   wireQuestions();
-  $$('[data-open]').forEach(b => b.onclick = () => openItem(b.dataset.kind, +b.dataset.n, b.dataset.open));
+  wireOverview(d);
   wireBrief(d);
   wireAsk();
   wireCards(name);
@@ -1490,30 +1491,105 @@ function emptyPageHtml(page, d, v) {
 
 // ----- Overview: what all the providers say, in short; every item opens in Refined and Original results -----
 const OVERVIEW = { questions: 8, experiences: 6 };
+const tallyOf = (names) => { const m = new Map(); names.forEach(n => { if (n) m.set(n, (m.get(n) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
+
+// Everything the overview shows, counted from what was pulled; the job description adds its facts when it is for this company.
+function overviewOf(d, v) {
+  const said = [...v.qs.map(q => q.text), ...v.xs.map(x => [x.process, x.tips, ...(x.rounds || []).map(r => `${r.name} ${r.detail || ''}`)].join(' '))];
+  const jd = jdNow() && norm(jdNow().company) === norm(v.name) ? jdNow() : null;
+  const outcomes = v.xs.map(x => outcomeKind(x.outcome));
+  const count = (kind) => outcomes.filter(o => o === kind).length;
+  const hard = tallyOf(v.xs.map(x => sentence(x.difficulty)));
+  const at = Math.max(0, ...v.xs.map(xpTime), ...v.qs.map(q => q.at));
+  const facts = [...(jd ? jdFacts(jd).filter(([k]) => k !== 'Company') : []),
+    ['Role', d.parsed.role || (tallyOf(v.xs.map(x => cleanRole(x.role)))[0] || [])[0]],
+    ['Location', tallyOf(v.xs.map(x => x.location)).slice(0, 3).map(([l]) => l).join(' · ')],
+    ['Difficulty', hard.length && `${hard[0][0]} (${hard[0][1]} of ${hard.reduce((n, [, c]) => n + c, 0)})`],
+    ['Outcomes', [count('good') && `${count('good')} selected`, count('bad') && `${count('bad')} not selected`].filter(Boolean).join(', ')],
+    ['Questions', v.qs.length && `${v.qs.length}, ${v.qs.filter(q => q.answers.length).length} with an answer`],
+    ['Experiences', v.xs.length],
+    ['Newest report', at && new Date(at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })],
+    ['Sources', v.groups.filter(hasData).map(g => g.name).join(', ')]
+  ].filter(([k, val], i, all) => val && all.findIndex(([other, there]) => other === k && there) === i);
+  const skills = auth.skills.map(s => [s.name, said.filter(t => asksAbout(s, t)).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  return { jd, facts, skills, subjects: tallyOf(v.qs.map(q => q.subject)), process: processSummary(d) };
+}
+
+const overviewTabs = (o, v) => [['overview', 'Overview'], ['skills', 'Skills', o.skills.length || o.subjects.length], ['rounds', 'Interview rounds', o.process.rounds.length],
+  ['questions', 'Top questions', Math.min(v.qs.length, OVERVIEW.questions)], ['experiences', 'Experiences', Math.min(v.xs.length, OVERVIEW.experiences)]].filter(([, , n]) => n !== 0);
+
 function overviewHtml(d, v) {
   if (!v.qs.length && !v.xs.length) return emptyPageHtml('overview', d, v);
-  const c = aiEntry();
-  const brief = c && c.ai && c.ai.brief && c.ai.brief.data.overview;
-  const subjects = new Map();
-  v.qs.forEach(q => subjects.set(q.subject, (subjects.get(q.subject) || 0) + 1));
+  const o = overviewOf(d, v);
+  const tabs = overviewTabs(o, v);
+  const wanted = new URLSearchParams(location.search).get('tab');
+  const tab = tabs.some(([k]) => k === wanted) ? wanted : 'overview';
+  return `<nav class="tabs" role="tablist" id="overview-tabs">
+      ${tabs.map(([k, label, n]) => `<button class="tab ${k === tab ? 'active' : ''}" type="button" role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}${n ? `<span>${n}</span>` : ''}</button>`).join('')}
+    </nav>
+    <div id="tab-body" role="tabpanel">${overviewTab(tab, v, o)}</div>`;
+}
+
+function wireOverview(d) {
+  $$('#overview-tabs .tab').forEach(t => t.onclick = () => {
+    const v = companyView(d);
+    const k = t.dataset.tab;
+    markTab(k);
+    history.replaceState({ q: d.query, src: 'overview', tab: k }, '', urlFor(d.query, 'overview', k));
+    $('#tab-body').innerHTML = overviewTab(k, v, overviewOf(d, v));
+    wireOpen();
+  });
+  wireOpen();
+}
+const wireOpen = () => $$('[data-open]').forEach(b => b.onclick = () => openItem(b.dataset.kind, +b.dataset.n, b.dataset.open));
+
+function overviewTab(k, v, o) {
+  if (k === 'overview') {
+    const c = aiEntry();
+    const brief = c && c.ai && c.ai.brief && c.ai.brief.data.overview;
+    const needed = o.jd ? requiredSkills(o.jd).map(s => [s.name, s.mentions]) : [];
+    const [sub, chips] = needed.length ? ['The skills the job description requires, most mentioned first.', needed]
+      : o.skills.length ? ['The skills that came up, most often first.', o.skills]
+      : ['The subjects asked about, most often first.', o.subjects];
+    const likely = !o.process.rounds.length && o.jd ? o.jd.analysis.rounds : [];
+    const proof = o.jd && o.jd.analysis.experience && o.jd.analysis.experience.evidence;
+    return `<div class="jd-grid">
+        <section class="section">
+          <h2>At a glance</h2>
+          ${factsHtml(o.facts)}
+          ${proof ? `<p class="evidence">“${esc(proof)}”</p>` : ''}
+        </section>
+        <section class="section">
+          <h2>What to focus on</h2>
+          <p class="sub">${sub}</p>
+          <div class="chips static">${chips.slice(0, 12).map(([name, n]) => `<span class="chip-btn">${esc(name)}${n > 1 ? ` <span>×${n}</span>` : ''}</span>`).join('') || '<span class="muted">Nothing specific yet.</span>'}</div>
+          <h3 class="mt">${likely.length ? 'Likely rounds' : 'Interview rounds'}</h3>
+          ${likely.length || o.process.rounds.length ? `<ol class="jd-steps">${(likely.length ? likely : o.process.rounds).map(r => `<li>${esc(r.name)}</li>`).join('')}</ol>`
+            : '<p class="muted">Nothing that was pulled names the rounds.</p>'}
+        </section>
+      </div>
+      ${brief ? `<section class="section"><h2>In short <span class="tag ai">AI</span></h2><p>${esc(brief)}</p></section>` : ''}`;
+  }
+  const bars = (title, sub, list, max, word) => list.length ? `<section class="section"><h2>${title}</h2><p class="sub">${sub}</p>
+      <ol class="rounds">${list.map(([s, n]) => `<li><b>${esc(s)}</b>${textBar(n, max)}<span>${plural(n, word)}</span></li>`).join('')}</ol></section>` : '';
+  if (k === 'skills') return bars('Skills', 'How many of the questions and experiences bring up each one.', o.skills, v.qs.length + v.xs.length, 'time') +
+    bars('What they ask about', 'The questions by subject.', o.subjects, v.qs.length, 'question');
+  if (k === 'rounds') return processHtml(o.process);
+
   const item = (kind, n, title, note, sources) => {
     const open = (where, cls, text) => `<button class="${cls}" type="button" data-kind="${kind}" data-n="${n}" data-open="${esc(where)}">${text}</button>`;
     return `<li>${open('refined', 'ov-title', esc(title))}${note ? `<p class="why">${esc(note)}</p>` : ''}
       <div class="qa-tags">${open('refined', 'btn small', 'Refined')}${sources.map(s => open(s, 'btn small', `Original on ${esc(s)}`)).join('')}</div></li>`;
   };
-  const box = (kind, title, sub, all, row) => all.length ? `<section class="section">
-      <h2>${title} <span class="n">${all.length}</span></h2>
+  const box = (kind, title, sub, all, row) => `<section class="section">
+      <h2>${title} <span class="n">${Math.min(all.length, OVERVIEW[kind])}</span></h2>
       <p class="sub">${sub}</p>
       <ol class="ov-list">${all.slice(0, OVERVIEW[kind]).map(row).join('')}</ol>
       ${all.length > OVERVIEW[kind] ? `<div class="actions"><button class="btn" type="button" data-kind="${kind}" data-n="0" data-open="refined">See all ${plural(all.length, kind.slice(0, -1))}</button></div>` : ''}
-    </section>` : '';
-  return (brief ? `<section class="section"><h2>In short <span class="tag ai">AI</span></h2><p>${esc(brief)}</p></section>` : '') +
-    processHtml(processSummary(d)) +
-    (v.qs.length ? `<section class="section"><h2>What they ask about</h2>
-      <ol class="rounds">${[...subjects].sort((a, b) => b[1] - a[1]).map(([s, n]) => `<li><b>${esc(s)}</b>${textBar(n, v.qs.length)}<span>${plural(n, 'question')}</span></li>`).join('')}</ol></section>` : '') +
-    box('questions', 'Top questions', 'What fits your search first, then what was reported most. Click one to read its answer.', v.qs,
-      (q, n) => item('questions', n, q.text, q.why.join(' · '), [...q.sources])) +
-    box('experiences', 'Interview experiences', 'The role you searched first, then the newest. Click one to read it all.', v.xs,
+    </section>`;
+  return k === 'questions' ? box('questions', 'Top questions', 'What fits your search first, then what was reported most. Click one to read its answer.', v.qs,
+      (q, n) => item('questions', n, q.text, q.why.join(' · '), [...q.sources]))
+    : box('experiences', 'Interview experiences', 'The role you searched first, then the newest. Click one to read it all.', v.xs,
       (x, n) => item('experiences', n, cleanRole(x.role) || `Interview experience ${n + 1}`, [x.source, x.date, x.location, x.outcome].filter(Boolean).join(' · '), [x.source]));
 }
 
