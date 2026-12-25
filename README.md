@@ -8,75 +8,89 @@
 - **Clean results:** repeated questions are merged, then grouped by site.
 - **Job description check:** paste a job description to see its skills, likely rounds and a prep plan.
 - **AI help (optional):** model answers, practice feedback and mock interviews.
-- **Private:** there is no database. What you save stays in your own browser.
+- **Private:** what you save stays in your own browser.
 
-## Install
+## Set it up
 
-You need Google Chrome on a computer.
+Do these 6 steps once, from top to bottom. You need a computer with Google Chrome.
 
-### 1. Start Prepify
+### Step 1: Download Prepify
 
-**Windows (no Python needed)**
+1. At the top of this page, click the green **Code** button, then **Download ZIP**.
+2. Open your Downloads folder, right-click the ZIP and choose **Extract All**. On a Mac, double-click it.
+3. Move the extracted folder somewhere you'll keep it, such as Documents. Chrome needs it to stay there.
 
-1. On this page, click **Code → Download ZIP**, then unzip it.
-2. Open the `desktop_app` folder and double-click **`Prepify.exe`**.
-3. If Windows warns you, click **More info → Run anyway**. The app isn't code-signed, so Windows doesn't recognise it.
+### Step 2: Start Prepify
+
+**On Windows**
+
+1. Open the `desktop_app` folder.
+2. Double-click **`Prepify.exe`**.
+3. If you see "Windows protected your PC", click **More info**, then **Run anyway**. Windows shows this because the app isn't code-signed.
 
 <a id="run-it"></a>
-**Mac, Linux, or if Windows blocks the app**
+<details>
+<summary><b>On Mac or Linux, or if Windows blocks the app</b> (click to open)</summary>
 
-1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH**.
-2. On this page, click **Code → Download ZIP**, then unzip it. Or use Git: `git clone https://github.com/anxmeshhh/Prepify.git`
-3. Start it from the unzipped folder:
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH** while installing.
+2. Open the main Prepify folder, the one that has `start.bat` and `start.sh` in it.
+3. Start Prepify:
    - **Windows:** double-click **`start.bat`**.
-   - **Mac or Linux:** open a terminal in the folder and run `bash start.sh`.
+   - **Mac or Linux:** open a terminal in that folder, type `bash start.sh` and press Enter.
 
-The first start installs what Prepify needs, so it takes longer and needs internet. Use the same file every time.
+The first start needs internet and can take a few minutes.
 
-Prepify opens at **http://localhost:5000**. Keep its black window (or terminal) open while you use it.
+</details>
 
-### 2. Add the Chrome extension
+✅ **It worked if** Prepify opens in your browser at `http://localhost:5000`. If your browser isn't Chrome, open that address in Chrome.
 
-The extension brings results from the sites into Prepify. You add it once.
+Keep the black window open while you use Prepify. Closing it stops Prepify.
 
-1. Open `chrome://extensions` in Chrome.
+### Step 3: Add your free Groq key
+
+The key turns on the AI features. You can click **Skip for now** and still use everything else.
+
+1. Prepify shows a box called **Add your Groq API key**.
+2. Open [console.groq.com/keys](https://console.groq.com/keys) and sign in.
+3. Click **Create API key**, give it any name and copy the key. It starts with `gsk_`.
+4. Paste it into the box in Prepify and click **Save key**.
+
+✅ **It worked if** you see "Groq key saved. AI features are ready."
+
+Your key is like a password: don't share it. Prepify saves it only on your computer.
+
+### Step 4: Add the Chrome extension
+
+The extension is what brings questions from the sites into Prepify.
+
+1. In Chrome, type `chrome://extensions` in the address bar and press Enter.
 2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the `extension` folder. With the Windows app, use the one inside `desktop_app`.
-4. Reload the Prepify tab.
+3. Click **Load unpacked** (top left).
+4. Choose the `extension` folder. If you use `Prepify.exe`, pick the one inside `desktop_app`.
+5. Go back to the Prepify tab and reload it.
 
-### 3. Search
+✅ **It worked if** **Prepify Capture** is in your list of extensions.
 
-1. Sign in with Google (top right).
-2. Search, for example `Accenture data analyst interview questions`.
-3. Click **Pull all sources**. If a site asks you to sign in, do that in the same Chrome.
+### Step 5: Sign in with Google
 
-Signing out of Prepify erases your saved prep from that browser.
+Click **Sign in** (top right) and choose your Google account. There is nothing to set up in Google Cloud.
 
-## API setup
+Google may show the name **AgentRouteAI** instead of Prepify. That is expected: both apps are by the same developer.
 
-You can skip this section. Everything except the AI features works without a key.
+### Step 6: Search
 
-### Groq key (free, for the AI features)
+1. Type a company and role, for example `Accenture data analyst interview questions`.
+2. Click **Pull all sources** and wait for the results to come in.
+3. If a site shows **Sign in**, click it and sign in to that site, then try again.
+4. For AI help, click **Turn on AI assist** in the side panel.
 
-1. Sign in at [console.groq.com/keys](https://console.groq.com/keys).
-2. Click **Create API key** and copy the key.
-3. Paste it into the box Prepify shows when it starts. Prepify checks it and saves it on your computer.
-4. Turn on **AI assist** in Prepify.
+✅ **It worked if** the site boxes show how many results they found.
 
-You can also add the key by hand, then restart Prepify:
+## Next time
 
-| How you run it | Where the key goes |
-| --- | --- |
-| `Prepify.exe` | `prepify-settings.txt`, next to the app |
-| `start.bat` or `start.sh` | `.env`, in the main Prepify folder |
+Start Prepify the same way as in step 2. Your saved companies are on the home page.
 
-If the file isn't there, create it. In both files, the line is `GROQ_API_KEY=your_key`. Git ignores both files, so your key isn't uploaded by accident. Still, never share a file or folder that has your key in it.
-
-With AI assist on, your searches, pulled questions and job descriptions are sent to Groq. Your resume is sent only for the AI resume match, and a practice answer only when you ask for feedback on it.
-
-### Google sign-in
-
-Nothing to set up. It works as long as you open Prepify at `http://localhost:5000`.
+**Don't sign out if you want to keep your saved prep.** Signing out erases it from that browser.
 
 ## If something goes wrong
 
@@ -84,12 +98,22 @@ Nothing to set up. It works as long as you open Prepify at `http://localhost:500
 | --- | --- |
 | Windows blocks the app and there is no **Run anyway** | [Use `start.bat`](#run-it) instead |
 | "Port 5000 is being used by another program" | Close that program, then start Prepify again |
-| Sites don't pull | Check that the extension is on, then reload the Prepify tab |
+| Sites don't pull | Check that you're signed in and the extension is on, then reload the Prepify tab |
+| You skipped the Groq key | Click **Add your Groq key** in the side panel |
 | Google sign-in fails | Use `http://localhost:5000` and turn off any VPN |
 
-**Updating `Prepify.exe`:** download the ZIP again, copy your old `prepify-settings.txt` into the new `desktop_app`, then remove the old extension in Chrome and load the one from the new folder. Don't sign out first, or your saved prep is erased.
+## Get a newer version
 
-**Updating `start.bat` or `start.sh`:** do the same with your `.env` file and the main `extension` folder. If you used Git, run `git pull` and reload the extension in Chrome instead.
+1. Close Prepify, but don't sign out: that would erase your saved prep.
+2. Download and extract the new ZIP (step 1).
+3. Copy your key file from the old folder to the same place in the new one. It is `desktop_app/prepify-settings.txt` for `Prepify.exe`, or `.env` for `start.bat` and `start.sh`. You can also just paste your key again.
+4. In `chrome://extensions`, remove the old Prepify Capture, then do step 4 again with the new folder.
+
+## Your privacy
+
+- What you pull and write is saved in your own browser, not in a database.
+- Prepify never sees your Glassdoor or AmbitionBox password.
+- With AI assist on, your searches, pulled questions and job descriptions go to Groq. Your resume goes only for the AI resume match, and a practice answer only when you ask for feedback on it.
 
 ## For developers
 
