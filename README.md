@@ -8,7 +8,14 @@
 - **Clean results:** repeated questions are merged, then grouped by site.
 - **Job description check:** paste a job description to see its skills, likely rounds and a prep plan.
 - **AI help (optional):** model answers, practice feedback and mock interviews.
-- **Private:** what you save stays in your own browser.
+
+## Why you can trust it
+
+- 🔓 **Open source:** all the code is here for anyone to read.
+- 💻 **Runs on your computer:** what you save stays in your own browser.
+- 🔑 **No passwords:** Prepify never sees your Google, Glassdoor or AmbitionBox password.
+- 🔗 **Real sources:** every question and experience links to the page it came from.
+- ✅ **Tested:** more than 200 automatic checks cover the app, including its security.
 
 ## Set it up
 
