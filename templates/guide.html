@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Setup guide · Prepify</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/search.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="wordmark small"><span class="dim">Prep</span>ify</a>
+      <div class="auth"><a class="btn small" href="/">Open Prepify</a></div>
+    </div>
+  </header>
+
+  <main class="guide">
+    <section class="section">
+      <h1>Setup guide</h1>
+      <p class="sub">Two things to add, once each. This page checks them for you.</p>
+      <ul class="guide-status">
+        <li><a href="#extension">Prepify extension</a> <b id="ext-state" role="status">Checking…</b></li>
+        <li><a href="#groq">Groq API key</a> <b class="{{ 'ok' if groq_key else 'warn' }}">{{ '✓ Added' if groq_key else 'Not added (only the AI features need it)' }}</b></li>
+      </ul>
+    </section>
+
+    <section class="section" id="extension">
+      <h2>1. Add the Prepify extension</h2>
+      <p class="sub">It brings questions from the sites into Prepify, through your own Chrome.</p>
+
+      <h3>Turn on Developer mode</h3>
+      <p>Open a new tab in Chrome, type <code>chrome://extensions</code> in the address bar and press Enter.
+        <button class="btn small" type="button" data-copy="chrome://extensions">Copy address</button></p>
+      <p>Then turn on <b>Developer mode</b> at the top right.</p>
+      <img src="/static/guide/extension-1.png" width="1650" height="242" alt="Arrow pointing to the Developer mode switch at the top right" />
+
+      <h3>Click Load unpacked</h3>
+      <img src="/static/guide/extension-2.png" width="1650" height="330" alt="Arrow pointing to the Load unpacked button at the top left" />
+
+      <h3>Choose the extension folder</h3>
+      {% if folder %}
+      <p>On this computer it is here:</p>
+      <p class="guide-path"><code>{{ folder }}</code> <button class="btn small" type="button" data-copy="{{ folder }}">Copy folder</button></p>
+      <p>Paste it into the <b>Folder</b> box of the window that opened, then click <b>Select Folder</b>.</p>
+      {% else %}
+      <p>Go to your Prepify folder, choose the <code>extension</code> folder and click <b>Select Folder</b>.</p>
+      {% endif %}
+
+      <h3>Check that it's there</h3>
+      <p><b>Prepify Capture</b> appears in the list. Come back to this page: it checks again by itself. Then reload your other Prepify tabs.</p>
+      <img src="/static/guide/extension-3.png" width="1650" height="630" loading="lazy" alt="Arrow pointing to Prepify Capture in the list of extensions" />
+    </section>
+
+    <section class="section" id="groq">
+      <h2>2. Add your free Groq API key</h2>
+      <p class="sub">The AI features run on your own key. Everything else works without it.</p>
+      <ol class="login-steps">
+        <li>Open <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a> and sign in. A new account is free.</li>
+        <li>Click <b>Create API key</b>, give it any name and create it.</li>
+        <li>Copy the key. It starts with <code>gsk_</code>, and Groq shows it only once.</li>
+        <li>Open the key box in Prepify, paste the key and click <b>Save key</b>.</li>
+      </ol>
+      <img src="/static/guide/groq-key.png" width="1190" height="750" loading="lazy" alt="Prepify's key box, with arrows pointing to the Groq link, the box for the key and the Save key button" />
+      <div class="actions">
+        <a class="btn" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a key from Groq</a>
+        <a class="btn primary" href="/#groq-key">{{ 'Change your key' if groq_key else 'Open the key box' }}</a>
+      </div>
+      <p class="note">Your key is like a password: don't share it. Prepify saves it only on this computer and uses it only to talk to Groq.</p>
+    </section>
+  </main>
+
+  <script>
+    // The extension marks every Prepify page as it opens (extension/bridge.js), so a missing mark means it isn't added.
+    const added = !!document.documentElement.dataset.prepifyExt;
+    const state = document.getElementById('ext-state');
+    state.textContent = added ? '✓ Added' : 'Not added yet';
+    state.className = added ? 'ok' : 'warn';
+    // back from chrome://extensions: only a fresh page can tell whether it's there now
+    if (!added) document.addEventListener('visibilitychange', () => { if (!document.hidden) location.reload(); });
+    document.querySelectorAll('[data-copy]').forEach(b => {
+      const label = b.textContent;
+      b.onclick = async () => {
+        try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; }
+        catch (e) { b.textContent = 'Select it and press Ctrl+C'; }
+        setTimeout(() => { b.textContent = label; }, 2500);
+      };
+    });
+  </script>
+</body>
+</html>

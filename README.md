@@ -31,7 +31,9 @@ These pictures use made-up sample data.
 
 - 🔓 **Open source:** all the code is here for anyone to read.
 - 💻 **Runs on your computer:** what you save stays in your own browser.
-- 🔑 **No passwords:** Prepify never sees your Google, Glassdoor or AmbitionBox password.
+- 🔑 **No passwords:** Prepify has no password of its own, and never sees your Google, Glassdoor or AmbitionBox password.
+- 🚫 **No middleman:** Prepify runs on your computer and talks straight to the sites, Google and Groq. No Prepify server in between reads your searches or results.
+- ⏱️ **Sessions end:** your sign-in lasts only for that browser session. Signing out ends it and erases your saved prep from that browser.
 - 🔗 **Real sources:** every question and experience links to the page it came from.
 - ✅ **Tested:** more than 200 automatic checks cover the app, including its security. [See how it protects you](#security-and-privacy).
 
@@ -71,6 +73,8 @@ The first start needs internet and can take a few minutes.
 
 Keep the black window open while you use Prepify. Closing it stops Prepify.
 
+💡 Prepify checks what is still missing and shows it at the top of the page. Click **Guide** (top right) any time to see steps 3 and 4 with pictures inside Prepify.
+
 ### Step 3: Add your free Groq key
 
 The key turns on the AI features. You can click **Skip for now** and still use everything else.
@@ -79,6 +83,8 @@ The key turns on the AI features. You can click **Skip for now** and still use e
 2. Open [console.groq.com/keys](https://console.groq.com/keys) and sign in.
 3. Click **Create API key**, give it any name and copy the key. It starts with `gsk_`.
 4. Paste it into the box in Prepify and click **Save key**.
+
+![Arrows pointing to the Groq link, the box for the key and the Save key button](static/guide/groq-key.png)
 
 ✅ **It worked if** you see "Groq key saved. AI features are ready."
 
@@ -90,11 +96,11 @@ The extension is what brings questions from the sites into Prepify.
 
 **1.** In Chrome, type `chrome://extensions` in the address bar and press Enter. Then turn on **Developer mode** (top right).
 
-![Arrow pointing to the Developer mode switch at the top right](docs/extension-1.png)
+![Arrow pointing to the Developer mode switch at the top right](static/guide/extension-1.png)
 
 **2.** Click **Load unpacked** (top left).
 
-![Arrow pointing to the Load unpacked button at the top left](docs/extension-2.png)
+![Arrow pointing to the Load unpacked button at the top left](static/guide/extension-2.png)
 
 A window opens. Go to your Prepify folder, choose the `extension` folder and click **Select Folder**:
 
@@ -107,7 +113,7 @@ Your Prepify folder
 
 **3.** **Prepify Capture** appears in your list. Go back to the Prepify tab and reload it.
 
-![Arrow pointing to Prepify Capture in the list of extensions](docs/extension-3.png)
+![Arrow pointing to Prepify Capture in the list of extensions](static/guide/extension-3.png)
 
 ✅ **It worked if** Prepify Capture is there and its switch is on.
 
@@ -138,6 +144,7 @@ Start Prepify the same way as in step 2. Your saved companies are on the home pa
 | --- | --- |
 | Windows blocks the app and there is no **Run anyway** | [Use `start.bat`](#run-it) instead |
 | "Port 5000 is being used by another program" | Close that program, then start Prepify again |
+| "Prepify extension not added" | Click **Show me how**. If you already added it, reload the Prepify tab |
 | Sites don't pull | Check that you're signed in and the extension is on, then reload the Prepify tab |
 | You skipped the Groq key | Click **Add your Groq key** in the side panel |
 | Google sign-in fails | Use `http://localhost:5000` and turn off any VPN |
@@ -157,6 +164,8 @@ Start Prepify the same way as in step 2. Your saved companies are on the home pa
 - **Other websites can't control it.** Requests sent from any other website are refused.
 - **Your passwords stay with the sites.** You sign in on Google, Glassdoor and AmbitionBox themselves. Prepify never sees those passwords.
 - **Your Groq key stays yours.** It is saved only on your computer, used only to talk to Groq, and ignored by Git.
+- **Your sign-in ends.** It ends when you sign out, and normally when you close Chrome. Until you sign out, your saved prep stays on your computer and opens only for your Google account in Prepify. On a shared computer, always sign out: that erases it.
+- **The user list is locked.** Google confirms every email on it. The key inside the app is a public one that can't open, change or delete the list.
 - **Files and links are checked.** Oversized files are refused, and links to private network addresses are blocked.
 - **AI text is screened.** Text that tries to trick the AI is left out.
 

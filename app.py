@@ -787,6 +787,14 @@ def home():
     return render_template('search.html')
 
 
+@app.route('/guide')
+def guide():
+    """How to add the extension and the Groq key, with pictures."""
+    folder = os.path.join(HOME_DIR, 'extension')          # next to the app, in both the .exe and the source copy
+    return render_template('guide.html', groq_key=ai.available(),
+                           folder=folder if not PUBLIC_URL and os.path.isdir(folder) else None)
+
+
 def _prepify_already_running():
     """Is something already answering on the port, and is it Prepify?"""
     import socket
