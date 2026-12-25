@@ -172,8 +172,10 @@ const tests = {
         experiences: [{ source: 'G', role: '<img src=x>', questions: [], date: '2026-05-01' }], ai: { tags: {}, answers: {}, asks: [], asked: {} } } } };
       lastParsed = { query: 'acme', parsed: { company: 'Acme' } };
       const d = buildData();
-      return overviewHtml(d, companyView(d));
+      const v = companyView(d), o = (auth.skills = [{ name: 'SQL', pattern: 'sql' }], overviewOf(d, v));
+      return ['overview', 'skills', 'rounds', 'questions', 'experiences'].map(k => overviewTab(k, v, o)).join('');
     })()`, web);
+    assert.ok(html.includes('<dt>Questions</dt><dd>1, 0 with an answer</dd>') && html.includes('<span class="chip-btn">SQL</span>'));
     const opens = [...html.matchAll(/data-kind="(\w+)" data-n="(\d+)" data-open="(\w+)"/g)].map(m => m.slice(1).join(' '));
     same(opens, ['questions 0 refined', 'questions 0 refined', 'questions 0 G', 'questions 0 L', 'experiences 0 refined', 'experiences 0 refined', 'experiences 0 G']);
     assert.ok(!html.includes('<img'));

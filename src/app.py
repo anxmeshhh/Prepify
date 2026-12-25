@@ -129,6 +129,7 @@ def healthz():
 
 # ---------- first run on the person's own PC: their own Groq key (setup_local.py) ----------
 import setup_local  # noqa: E402
+from skills import SKILLS  # noqa: E402
 
 SETTINGS_FILE = os.path.join(HOME_DIR, 'prepify-settings.txt')
 # where a pasted Groq key is saved: prepify-settings.txt in the shared app, .env in a developer copy
@@ -417,7 +418,8 @@ def current_user():
 @app.route('/api/auth/config', methods=['GET'])
 def auth_config():
     return jsonify({'google_client_id': GOOGLE_CLIENT_ID or None, 'user': current_user(),
-                    'sources': {'reddit_api': bool(REDDIT_CLIENT_ID)}, 'ai': ai.status(current_user())})
+                    'sources': {'reddit_api': bool(REDDIT_CLIENT_ID)}, 'ai': ai.status(current_user()),
+                    'skills': [{'name': s['name'], 'pattern': s['pattern']} for s in SKILLS if s['category'] != 'Soft skills']})
 
 
 @app.route('/api/auth/google', methods=['POST'])

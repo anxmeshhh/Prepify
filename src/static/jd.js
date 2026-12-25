@@ -303,26 +303,33 @@ function renderJdPage(d) {
 const jdList = (items, cls = '') => items && items.length ? `<ul class="jd-list ${cls}">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
 const levelTag = (lvl) => `<span class="tag lvl-${esc(lvl)}">${esc(JD_LEVEL[lvl] || lvl)}</span>`;
 
+// [label, value] for everything the JD states
+function jdFacts(jd) {
+  const a = jd.analysis;
+  const f = a.facts || {};
+  return [
+    ['Role', jd.role || a.title], ['Company', jd.company || a.company], ['Seniority', a.seniority],
+    ['Experience', a.experience && a.experience.label], ['Role type', a.family !== 'General' ? a.family : null],
+    ['Work mode', f.work_mode], ['Employment', f.employment], ['Location', (f.locations || []).join(', ')],
+    ['Salary in the JD', f.salary], ['Education', (f.education || []).join(' ')],
+    ['Academic cut-off', f.academic_cutoff], ['Backlogs', f.backlogs], ['Bond', f.bond], ['Shifts', f.shifts],
+    ['Relocation', f.relocation], ['Travel', f.travel]
+  ].filter(([, v]) => v);
+}
+const factsHtml = (rows) => `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+const requiredSkills = (jd) => jd.analysis.skills.filter(s => s.level === 'required' && s.category !== 'Soft skills');
+
 function jdTabBody(k, d, ctx) {
   const jd = jdNow();
   const a = jd.analysis;
-  const f = a.facts || {};
 
   if (k === 'overview') {
-    const facts = [
-      ['Role', jd.role || a.title], ['Company', jd.company || a.company], ['Seniority', a.seniority],
-      ['Experience', a.experience && a.experience.label], ['Role type', a.family !== 'General' ? a.family : null],
-      ['Work mode', f.work_mode], ['Employment', f.employment], ['Location', (f.locations || []).join(', ')],
-      ['Salary in the JD', f.salary], ['Education', (f.education || []).join(' ')],
-      ['Academic cut-off', f.academic_cutoff], ['Backlogs', f.backlogs], ['Bond', f.bond], ['Shifts', f.shifts],
-      ['Relocation', f.relocation], ['Travel', f.travel]
-    ].filter(([, v]) => v);
-    const req = a.skills.filter(s => s.level === 'required' && s.category !== 'Soft skills');
+    const req = requiredSkills(jd);
     return `
       <div class="jd-grid">
         <section class="section">
           <h2>At a glance</h2>
-          <dl class="facts">${facts.map(([kk, v]) => `<dt>${esc(kk)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+          ${factsHtml(jdFacts(jd))}
           ${a.experience && a.experience.evidence ? `<p class="evidence">“${esc(a.experience.evidence)}”</p>` : ''}
         </section>
         <section class="section">
