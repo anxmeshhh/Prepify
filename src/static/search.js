@@ -1454,7 +1454,7 @@ function companyHeadHtml(d, v) {
       <div>
         <p class="sub">${withData.length ? `${plural(v.qs.length, 'question')} and ${plural(v.xs.length, 'experience')} from ${plural(withData.length, 'source')}.` : 'Nothing pulled yet.'}</p>
       </div>
-      ${withData.length ? '<div class="actions"><button class="btn small" data-pdf="">Download PDF</button></div>' : ''}
+      ${withData.length ? '<div class="actions"><button class="btn primary big" data-pdf=""><span aria-hidden="true">↓ </span>Download PDF</button></div>' : ''}
     </header>`;
 }
 
