@@ -163,6 +163,7 @@ Start Prepify the same way as in step 2. Your saved companies are on the home pa
 **Where your data goes**
 
 - What you pull and write is saved in your own browser. Signing out erases it.
+- When you sign in, your name, Gmail, profile photo and sign-in time are added to Prepify's user list. Only the developer, Animesh, can see it. Signing out doesn't remove you, but you can ask to be removed. Without signing in, nothing is recorded.
 - With AI assist on, your searches, pulled questions and job descriptions go to Groq. Your resume goes only for the AI resume match, and a practice answer only when you ask for feedback on it.
 
 No app can promise perfect security. If you find a problem, please tell the developer privately instead of posting the details in public.
