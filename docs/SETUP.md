@@ -12,7 +12,9 @@ Do these 6 steps once, from top to bottom. You need a computer with Google Chrom
 
 ## Step 1: Download Prepify
 
-1. Open the [Prepify page on GitHub](https://github.com/anxmeshhh/Prepify), click the green **Code** button, then **Download ZIP**.
+1. Download the ZIP for your computer:
+   - **Windows:** [Prepify for Windows](https://github.com/anxmeshhh/Prepify/releases/latest/download/Prepify-windows.zip)
+   - **Mac or Linux:** [the full project](https://github.com/anxmeshhh/Prepify/archive/refs/heads/main.zip)
 2. Open your Downloads folder, right-click the ZIP and choose **Extract All**. On a Mac, double-click it.
 3. Move the extracted folder somewhere you'll keep it, such as Documents. Chrome needs it to stay there.
 
@@ -28,9 +30,10 @@ Do these 6 steps once, from top to bottom. You need a computer with Google Chrom
 <details>
 <summary><b>On Mac or Linux, or if Windows blocks the app</b> (click to open)</summary>
 
-1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH** while installing.
-2. Open the main Prepify folder, the one that has `start.bat` and `start.sh` in it.
-3. Start Prepify:
+1. On Windows, download [the full project](https://github.com/anxmeshhh/Prepify/archive/refs/heads/main.zip) and extract it: the Windows download has only the app.
+2. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH** while installing.
+3. Open the main Prepify folder, the one that has `start.bat` and `start.sh` in it.
+4. Start Prepify:
    - **Windows:** double-click **`start.bat`**.
    - **Mac or Linux:** open a terminal in that folder, type `bash start.sh` and press Enter.
 
@@ -71,7 +74,7 @@ The extension is what brings questions from the sites into Prepify.
 
 ![Arrow pointing to the Load unpacked button at the top left](../src/static/guide/extension-2.png)
 
-A window opens. Go to your Prepify folder, choose the `extension` folder and click **Select Folder**:
+A window opens. Go to your Prepify folder (on Windows, open `desktop_app` in it), choose the `extension` folder and click **Select Folder**:
 
 ```text
 Your Prepify folder
