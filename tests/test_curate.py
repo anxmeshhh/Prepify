@@ -166,10 +166,20 @@ const tests = {
     same(got[1], ['Reverse a list', 'Turn a list around', 'Like and share', 'What is SQL?']);
     same(got[2], ['Reverse a linked list', 'What is SQL?']);
   },
+  'SQL questions match a job that asks for SQL, even when they do not say SQL'() {
+    const js = (code) => vm.runInContext(code, web);
+    js("store = { companies: {}, jd: { analysis: { skills: [{ name: 'SQL', pattern: '\\\\bsql\\\\b' }, { name: 'Java', pattern: '\\\\bjava\\\\b' }] } } }");
+    const hits = (text) => { web.asked = text; return js('jdSkillsIn(asked).join()'); };
+    ['Explain INNER JOIN and LEFT JOIN', 'Find the second highest salary', 'Difference between WHERE and HAVING?', 'What is a window function?', 'Write an SQL query'].forEach(t => assert.equal(hits(t), 'SQL', t));
+    ['Why do you want to join us?', 'Where do you see yourself, having worked here?', 'What salary do you expect?', 'Explain JavaScript closures'].forEach(t => assert.equal(hits(t), '', t));
+    js('store = { companies: {} }');
+  },
   'a company page has its own address, and old source links still open'() {
     const js = (s) => vm.runInContext(s, web);
     assert.equal(js("urlFor('acme', 'brief')"), '/?q=acme&page=brief');
     assert.equal(js("urlFor('acme', 'Glassdoor', 'pages')"), '/?q=acme&src=Glassdoor&tab=pages');
+    assert.equal(js("urlFor('acme', 'JD', 'skills')"), '/?q=acme&page=JD&tab=skills');
+    assert.equal(js("srcIn(new URLSearchParams('q=acme&src=JD'))"), 'JD');      // links from older versions
     same(['src=Glassdoor', 'page=ask', ''].map(s => js(`srcIn(new URLSearchParams('${s}'))`)), ['Glassdoor', 'ask', null]);
   },
   'subjects'() {
@@ -204,4 +214,4 @@ for (const [name, run] of Object.entries(tests)) {
 @pytest.mark.skipif(not shutil.which('node'), reason='needs Node to run the browser code')
 def test_curate():
     r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=os.path.join(ROOT, 'src'), timeout=60)
-    assert r.returncode == 0 and r.stdout.count('ok   ') == 22, r.stdout + r.stderr
+    assert r.returncode == 0 and r.stdout.count('ok   ') == 23, r.stdout + r.stderr

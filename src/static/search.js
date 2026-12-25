@@ -987,7 +987,7 @@ function typeExamples() {
   wait(3000, next);                       // first the plain hint, then the examples
 }
 
-// src is a source's name, 'JD', or one of the company's PAGES
+// src is a source's name or one of the company's PAGES
 const urlFor = (q, src, tab) => '/?q=' + encodeURIComponent(q) + (src ? (PAGES.some(([k]) => k === src) ? '&page=' : '&src=') + encodeURIComponent(src) : '') + (src && tab ? '&tab=' + encodeURIComponent(tab) : '');
 const srcIn = (params) => params.get('src') || params.get('page');
 const currentSrc = () => srcIn(new URLSearchParams(location.search));
@@ -1392,7 +1392,7 @@ const TABS = [
   ['pages', 'Source pages']
 ];
 // ---------- a company's pages: the same header and row of pages on each one ----------
-const PAGES = [['refined', 'Refined results'], ['original', 'Original results'], ['brief', 'Company brief'], ['practise', 'Practise'], ['ask', 'Ask']];
+const PAGES = [['refined', 'Refined results'], ['JD', 'Job description'], ['original', 'Original results'], ['brief', 'Company brief'], ['practise', 'Practise'], ['ask', 'Ask']];
 const layoutEl = () => document.querySelector('.layout');
 
 // What every page needs: the sources as they were pulled, and the merged and ranked results.
@@ -1424,6 +1424,9 @@ function render(d, src = null) {
 
 function pageHtml(page, d, v) {
   if (page === 'refined') return refinedHtml(d, v);
+  if (page === 'JD') return `<section class="section"><h2>Job description</h2>${emptyHtml('No job description added yet', // with one, renderJdPage draws the page
+    'Paste the job description to see an overview, the skills to focus on, the likely rounds and a prep plan. You can download it all as a PDF.',
+    '<button class="btn primary" type="button" data-jd-add>Add job description</button>')}</section>`;
   const html = page !== 'original' && { brief: briefHtml, practise: practiceHtml, ask: askHtml }[page](d);
   return html || emptyPageHtml(page, d, v);
 }

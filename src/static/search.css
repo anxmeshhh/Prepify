@@ -545,6 +545,7 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 
 /* ---------- narrower windows ---------- */
 @media (max-width: 1024px) {
+  .pages .tab { padding: 12px 9px; font-size: 13px; }
   :root { --bar-h: 118px; }
   .topbar-inner { flex-wrap: wrap; gap: 10px 16px; }
   .topbar .searchbar { order: 3; flex-basis: 100%; max-width: none; }

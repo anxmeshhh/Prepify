@@ -21,10 +21,14 @@ function jdNow() {
 }
 
 // ---------- matching text against the JD's skills ----------
+// SQL questions often don't say "SQL"
+const SQL_ASKED = /\b((inner|outer|left|right|self|cross) joins?|(second|third|fourth|nth|\d+(st|nd|rd|th)) highest salary|group by|having clause|where (and|or|vs\.?) having|having (and|or|vs\.?) where|window functions?|(primary|foreign) keys?|stored procedures?)\b/i;
+const asksAbout = (s, text) => rxFor(s.pattern).test(text) || (s.name === 'SQL' && SQL_ASKED.test(text));
+
 function jdSkillsIn(text) {
   const jd = jdNow();
   if (!jd || !text) return [];
-  return jd.analysis.skills.filter(s => rxFor(s.pattern).test(text)).map(s => s.name);
+  return jd.analysis.skills.filter(s => asksAbout(s, text)).map(s => s.name);
 }
 
 function skillCoverage(d) {
@@ -32,8 +36,7 @@ function skillCoverage(d) {
   const qs = pulledQuestions(d);
   const out = {};
   jd.analysis.skills.forEach(s => {
-    const rx = rxFor(s.pattern);
-    out[s.name] = qs.filter(q => rx.test(q.text));
+    out[s.name] = qs.filter(q => asksAbout(s, q.text));
   });
   return out;
 }
@@ -254,7 +257,7 @@ function renderJdPage(d) {
   const companyMismatch = d.parsed.company && jd.company && d.parsed.company.toLowerCase() !== jd.company.toLowerCase();
 
   const v = signedIn() && d.parsed.company ? companyView(d) : null;
-  $('#report').innerHTML = (v ? companyHeadHtml(d, v) + providersHtml(d, v) + pagesHtml(d, v, '') : '') + `
+  $('#report').innerHTML = (v ? companyHeadHtml(d, v) + providersHtml(d, v) + pagesHtml(d, v, 'JD') : '') + `
     <nav class="crumbs" aria-label="Breadcrumb">
       <a class="btn small" href="${urlFor(d.query)}" data-nav>← Back to results</a>
       <span class="crumb-path"><a href="${urlFor(d.query)}" data-nav>${esc(companyName(d) || name)}</a><span aria-hidden="true">›</span><b aria-current="page">Job description</b></span>
@@ -265,8 +268,8 @@ function renderJdPage(d) {
         <p class="sub">${[a.seniority, a.experience && a.experience.label, a.facts.work_mode, (a.facts.locations || []).join(', ')]
           .filter(Boolean).map(esc).join(' · ') || 'Analysed job description'} · added ${fmtDate(jd.created_at)}${a.ai ? ' · read with AI' : ''}</p>
       <div class="actions">
-        <button class="btn primary" data-pdf="JD">Download JD PDF</button>
-        <button class="btn" data-jd-replace>Replace JD</button>
+        <button class="btn primary big" data-pdf="JD"><span aria-hidden="true">↓ </span>Download JD PDF</button>
+        <button class="btn big" data-jd-replace>Replace JD</button>
       </div>
     </header>
     ${companyMismatch ? `<div class="notice">This JD is for <b>${esc(jd.company)}</b>, but you're looking at ${esc(d.parsed.company)}.
