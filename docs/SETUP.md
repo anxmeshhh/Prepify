@@ -1,0 +1,113 @@
+[🏠 Home](../README.md) &nbsp;|&nbsp; **🛠️ Setup** &nbsp;|&nbsp; [⚙️ How it works](HOW-IT-WORKS.md) &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; [❓ Help](HELP.md)
+
+# Set up Prepify
+
+Do these 6 steps once, from top to bottom. You need a computer with Google Chrome.
+
+## Step 1: Download Prepify
+
+1. Open the [Prepify page on GitHub](https://github.com/anxmeshhh/Prepify), click the green **Code** button, then **Download ZIP**.
+2. Open your Downloads folder, right-click the ZIP and choose **Extract All**. On a Mac, double-click it.
+3. Move the extracted folder somewhere you'll keep it, such as Documents. Chrome needs it to stay there.
+
+## Step 2: Start Prepify
+
+**On Windows**
+
+1. Open the `desktop_app` folder.
+2. Double-click **`Prepify.exe`**.
+3. If you see "Windows protected your PC", click **More info**, then **Run anyway**. Windows shows this because the app isn't code-signed.
+
+<a id="run-it"></a>
+<details>
+<summary><b>On Mac or Linux, or if Windows blocks the app</b> (click to open)</summary>
+
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH** while installing.
+2. Open the main Prepify folder, the one that has `start.bat` and `start.sh` in it.
+3. Start Prepify:
+   - **Windows:** double-click **`start.bat`**.
+   - **Mac or Linux:** open a terminal in that folder, type `bash start.sh` and press Enter.
+
+The first start needs internet and can take a few minutes.
+
+</details>
+
+✅ **It worked if** Prepify opens in your browser at `http://localhost:5000`. If your browser isn't Chrome, open that address in Chrome.
+
+Keep the black window open while you use Prepify. Closing it stops Prepify.
+
+💡 Prepify checks what is still missing and shows it at the top of the page. Click **Guide** (top right) any time to see steps 3 and 4 with pictures inside Prepify.
+
+## Step 3: Add your free Groq key
+
+The key turns on the AI features. You can click **Skip for now** and still use everything else.
+
+1. Prepify shows a box called **Add your Groq API key**.
+2. Open [console.groq.com/keys](https://console.groq.com/keys) and sign in.
+3. Click **Create API key**, give it any name and copy the key. It starts with `gsk_`.
+4. Paste it into the box in Prepify and click **Save key**.
+
+![Arrows pointing to the Groq link, the box for the key and the Save key button](../static/guide/groq-key.png)
+
+✅ **It worked if** you see "Groq key saved. AI features are ready."
+
+Your key is like a password: don't share it. Prepify saves it only on your computer.
+
+## Step 4: Add the Chrome extension
+
+The extension is what brings questions from the sites into Prepify.
+
+**1.** In Chrome, type `chrome://extensions` in the address bar and press Enter. Then turn on **Developer mode** (top right).
+
+![Arrow pointing to the Developer mode switch at the top right](../static/guide/extension-1.png)
+
+**2.** Click **Load unpacked** (top left).
+
+![Arrow pointing to the Load unpacked button at the top left](../static/guide/extension-2.png)
+
+A window opens. Go to your Prepify folder, choose the `extension` folder and click **Select Folder**:
+
+```text
+Your Prepify folder
+├── desktop_app
+│   └── extension   ⬅️ choose this one if you use Prepify.exe
+└── extension       ⬅️ choose this one if you use start.bat or start.sh
+```
+
+**3.** **Prepify Capture** appears in your list. Go back to the Prepify tab and reload it.
+
+![Arrow pointing to Prepify Capture in the list of extensions](../static/guide/extension-3.png)
+
+✅ **It worked if** Prepify Capture is there and its switch is on.
+
+## Step 5: Sign in with Google
+
+Click **Sign in** (top right) and choose your Google account. There is nothing to set up in Google Cloud.
+
+Google may show the name **AgentRouteAI** instead of Prepify. That is expected: both apps are by the same developer.
+
+## Step 6: Search
+
+1. Type a company and role, for example `Accenture data analyst interview questions`.
+2. Click **Pull all sources** and wait for the results to come in.
+3. If a site shows **Sign in**, click it and sign in to that site, then try again.
+4. For AI help, click **Turn on AI assist** in the side panel.
+
+✅ **It worked if** the site boxes show how many results they found.
+
+## Next time
+
+Start Prepify the same way as in step 2. Your saved companies are on the home page.
+
+**Don't sign out if you want to keep your saved prep.** Signing out erases it from that browser.
+
+## Get a newer version
+
+1. Close Prepify, but don't sign out: that would erase your saved prep.
+2. Download and extract the new ZIP (step 1).
+3. Copy your key file from the old folder to the same place in the new one. It is `desktop_app/prepify-settings.txt` for `Prepify.exe`, or `.env` for `start.bat` and `start.sh`. You can also just paste your key again.
+4. In `chrome://extensions`, remove the old Prepify Capture, then do step 4 again with the new folder.
+
+---
+
+[🏠 Home](../README.md) &nbsp;|&nbsp; **🛠️ Setup** &nbsp;|&nbsp; [⚙️ How it works](HOW-IT-WORKS.md) &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; [❓ Help](HELP.md)
