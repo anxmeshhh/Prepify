@@ -1087,7 +1087,8 @@ function setupAsciiMark(el) {
 })();
 
 // ---------- a search: one loading screen until its sources have been read ----------
-let searching = null;                      // { started: the sources were asked, timer }
+let searching = null;                      // { at, started: the sources were asked, timer }
+const SEARCH_SHOWN = 1500;                 // ms: saved results are instant, and a box that only flashes can't be read
 async function search(q, again = false) {
   q = q.trim();
   if (!q || searching) return;
@@ -1116,7 +1117,7 @@ function openSearching() {
     </div>`;
   document.body.appendChild(el);
   // a site can be slow or stuck, so after a while there is a way out
-  searching = { started: false, timer: setTimeout(() => $('#search-skip').classList.remove('hidden'), 20000) };
+  searching = { at: Date.now(), started: false, timer: setTimeout(() => $('#search-skip').classList.remove('hidden'), 20000) };
   $('#search-skip button').onclick = closeSearching;
 }
 
@@ -1134,11 +1135,14 @@ function syncSearching() {
   if (!searching || !searching.started) return;
   const v = signedIn() && lastParsed && lastData && lastData.parsed.company ? companyView(lastData) : null;
   const now = v ? readingNow(v) : [];
-  if (!now.length) { closeSearching(); return; }
-  const asked = pullsOf(v);
+  const rest = searching.at + SEARCH_SHOWN - Date.now();
+  if (!now.length && rest <= 0) { closeSearching(); return; }
+  if (!now.length) setTimeout(syncSearching, rest);
+  if (!v) return;
+  const asked = v.groups.filter(g => hasData(g) || pulls[pullKey(v.name, g.name)]).map(g => ({ name: g.name, ...pulls[pullKey(v.name, g.name)] }));
   const done = asked.length - now.length;
   $('#search-title').textContent = `Getting ${v.name} ready`;
-  $('#search-now').innerHTML = `<p class="ov-busy"><span class="spinner" aria-hidden="true"></span><b>Reading ${sitesText(now)}</b></p>
+  $('#search-now').innerHTML = `<p class="ov-busy"><span class="spinner" aria-hidden="true"></span><b>${now.length ? `Reading ${sitesText(now)}` : 'Opening the results'}</b></p>
     <p class="search-count">${textBar(done, asked.length)}<span>${done} of ${asked.length} done</span></p>`;
   $('#search-list').innerHTML = asked.map(p => {
     const found = resultsIn(v.groups.find(g => g.name === p.name));
@@ -1497,7 +1501,7 @@ function pageHtml(page, d, v) {
 }
 
 function wirePage(d, name) {
-  $$('[data-pull-all]').forEach(b => b.onclick = () => pullSources(name));
+  $$('[data-pull-all]').forEach(b => b.onclick = () => search(d.query, true));
   $$('[data-retry-failed]').forEach(b => b.onclick = () => {
     const retry = sourceProblems(groupBySource(lastData.original), name).retry;
     if (retry.length) pullSources(name, retry);           // only the ones that failed
@@ -2309,5 +2313,10 @@ document.addEventListener('keydown', (e) => {
 (async () => {
   await loadAuth();
   const params = new URLSearchParams(location.search);
-  params.get('q') ? go(params.get('q'), false, srcIn(params)) : showHome();
+  const q = params.get('q');
+  if (!q) { showHome(); return; }
+  // a refresh starts at the overview again; a link to another page opens that page
+  const refreshed = performance.getEntriesByType('navigation').some(n => n.type === 'reload');
+  if (refreshed) history.replaceState({ q }, '', urlFor(q));
+  go(q, false, refreshed ? null : srcIn(params));
 })();
