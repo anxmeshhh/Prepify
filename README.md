@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/anxmeshhh/Prepify/releases/latest/download/Prepify-windows.zip"><img alt="Download Prepify for Windows" height="48" src="https://img.shields.io/badge/%E2%AC%87%20Download%20for%20Windows-2ea043?style=for-the-badge" /></a>
+  <a href="https://github.com/anxmeshhh/Prepify/archive/refs/heads/main.zip"><img alt="Download Prepify for Mac" height="48" src="https://img.shields.io/badge/%E2%AC%87%20Download%20for%20Mac-2ea043?style=for-the-badge" /></a>
 </p>
 
 ![Prepify home page](docs/home.png)
@@ -25,8 +26,10 @@
 
 ## Start in 4 steps
 
-1. **Download:** get [Prepify for Windows](https://github.com/anxmeshhh/Prepify/releases/latest/download/Prepify-windows.zip), then extract it. On a Mac or Linux, follow the [Setup page](docs/SETUP.md) instead.
-2. **Start:** open `desktop_app` and double-click **`Prepify.exe`**.
+1. **Download:** click the button above for your computer, then extract the ZIP.
+2. **Start:**
+   - **Windows:** open `desktop_app` and double-click **`Prepify.exe`**.
+   - **Mac:** follow [these steps](docs/SETUP.md#on-a-mac). You paste one line into Terminal.
 3. **Add the extension and Groq key:** Prepify shows what is missing. Click **Show me how** and follow the pictures.
 4. **Sign in with Google**, type a company and click **Search**.
 

@@ -830,6 +830,8 @@ def main():
     if running is False:
         print(f'Port {PORT} is being used by another program, and Prepify needs it (Google sign-in and the '
               f'extension are set up for localhost:{PORT}). Close that program and start Prepify again.')
+        if sys.platform == 'darwin':
+            print('On a Mac this is usually AirPlay: open System Settings > General > AirDrop & Handoff and turn off AirPlay Receiver.')
         if FROZEN:
             input('Press Enter to close.')
         sys.exit(1)
