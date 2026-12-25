@@ -90,6 +90,7 @@ summary { cursor: pointer; }
 .btn:hover, .chip-btn:hover, .file-btn:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
 .btn.primary:hover { background: #ffc49c; border-color: #ffc49c; color: var(--bg); }
+.btn.icon { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h-sm); padding: 0; }
 .btn.danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 50%, transparent); }
 .btn.danger:hover { color: var(--error); border-color: var(--error); }
 .btn.armed, .btn.armed:hover { color: var(--bg); background: var(--error); border-color: var(--error); font-weight: 700; }
