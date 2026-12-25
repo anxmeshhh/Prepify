@@ -35,7 +35,7 @@ You don't need Python, VS Code or anything else installed.
 
 4. USE IT
    Search a company and role, for example "Accenture data analyst interview questions".
-   Sign in (top right) and click "Pull all sources": the extension reads the sites in your
+   Sign in (top right), then click Search: the extension reads the sites in your
    own Chrome. If a site needs you to sign in or verify, Prepify tells you.
    Next time, your companies are on the Prepify home page: click one to continue.
 
