@@ -1,6 +1,12 @@
 # Prepify
 
-**🏠 Home** &nbsp;|&nbsp; [🛠️ Setup](docs/SETUP.md) &nbsp;|&nbsp; [⚙️ How it works](docs/HOW-IT-WORKS.md) &nbsp;|&nbsp; [🔒 Security](docs/SECURITY.md) &nbsp;|&nbsp; [❓ Help](docs/HELP.md)
+<p align="center">
+  <a href="README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-fab283?style=for-the-badge" /></a>
+  <a href="docs/SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-2b3137?style=for-the-badge" /></a>
+  <a href="docs/HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
+  <a href="docs/SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-2b3137?style=for-the-badge" /></a>
+  <a href="docs/HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-2b3137?style=for-the-badge" /></a>
+</p>
 
 **Search any company and see its interview rounds, reported questions and candidate experiences on one page, with a link to the source of each one.**
 
@@ -19,6 +25,28 @@
 2. **Start:** open `desktop_app` and double-click **`Prepify.exe`**.
 3. **Add the extension and Groq key:** Prepify shows what is missing. Click **Show me how** and follow the pictures.
 4. **Sign in with Google**, search a company and click **Pull all sources**.
+
+### Prefer Git?
+
+You need [Git](https://git-scm.com/downloads) and [Python](https://www.python.org/downloads/) 3.10 or newer.
+
+**Windows**
+
+```bat
+git clone https://github.com/anxmeshhh/Prepify.git
+cd Prepify
+.\start.bat
+```
+
+**Mac or Linux**
+
+```bash
+git clone https://github.com/anxmeshhh/Prepify.git
+cd Prepify
+bash start.sh
+```
+
+Then do steps 3 and 4 above. To get a newer version later, run `git pull` in the same folder.
 
 👉 **[See every step with pictures](docs/SETUP.md)**, also for Mac, Linux, or if Windows blocks the app.
 

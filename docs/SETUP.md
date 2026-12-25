@@ -1,4 +1,10 @@
-[🏠 Home](../README.md) &nbsp;|&nbsp; **🛠️ Setup** &nbsp;|&nbsp; [⚙️ How it works](HOW-IT-WORKS.md) &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; [❓ Help](HELP.md)
+<p align="center">
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-2b3137?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-fab283?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
+  <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-2b3137?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-2b3137?style=for-the-badge" /></a>
+</p>
 
 # Set up Prepify
 
@@ -110,4 +116,10 @@ Start Prepify the same way as in step 2. Your saved companies are on the home pa
 
 ---
 
-[🏠 Home](../README.md) &nbsp;|&nbsp; **🛠️ Setup** &nbsp;|&nbsp; [⚙️ How it works](HOW-IT-WORKS.md) &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; [❓ Help](HELP.md)
+<p align="center">
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-2b3137?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-fab283?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
+  <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-2b3137?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-2b3137?style=for-the-badge" /></a>
+</p>

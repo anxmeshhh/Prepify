@@ -1,4 +1,10 @@
-[🏠 Home](../README.md) &nbsp;|&nbsp; [🛠️ Setup](SETUP.md) &nbsp;|&nbsp; [⚙️ How it works](HOW-IT-WORKS.md) &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; **❓ Help**
+<p align="center">
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-2b3137?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-2b3137?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
+  <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-2b3137?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-fab283?style=for-the-badge" /></a>
+</p>
 
 # Help
 
@@ -27,4 +33,10 @@ Yes. The Groq key is free too, with a daily limit on how much AI you can use.
 
 ---
 
-[🏠 Home](../README.md) &nbsp;|&nbsp; [🛠️ Setup](SETUP.md) &nbsp;|&nbsp; [⚙️ How it works](HOW-IT-WORKS.md) &nbsp;|&nbsp; [🔒 Security](SECURITY.md) &nbsp;|&nbsp; **❓ Help**
+<p align="center">
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-2b3137?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-2b3137?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
+  <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-2b3137?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-fab283?style=for-the-badge" /></a>
+</p>
