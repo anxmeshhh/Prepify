@@ -1392,27 +1392,28 @@ const TABS = [
   ['pages', 'Source pages']
 ];
 // ---------- a company's pages: the same header and row of pages on each one ----------
-const PAGES = [['refined', 'Refined results'], ['JD', 'Job description'], ['original', 'Original results'], ['brief', 'Company brief'], ['practise', 'Practise'], ['ask', 'Ask']];
+const PAGES = [['overview', 'Overview'], ['refined', 'Refined results'], ['JD', 'Job description'], ['original', 'Original results'], ['brief', 'Company brief'], ['practise', 'Practise'], ['ask', 'Ask']];
 const layoutEl = () => document.querySelector('.layout');
 
 // What every page needs: the sources as they were pulled, and the merged and ranked results.
 const companyView = (d) => ({ name: companyName(d), groups: groupBySource(d.original), qs: curateQuestions(d), xs: curateExperiences(d) });
 const resultsIn = (g) => g.questions.length + g.experiences.length + g.reviews.length + g.official.length;
 
-let shownPage = '';                        // query and page on screen, to notice when the first results arrive
+let shownPage = '';                        // the search on screen with no results yet, to notice when the first arrive
 function render(d, src = null) {
   understoodLine(d.parsed);
   if (!d.parsed.company) return noCompany();
   const v = companyView(d);
   let g = v.groups.find(x => x.name === src);
-  // no page chosen: the results once there are any, until then the sources
+  // no page chosen: the overview, unless all that was pulled is something it doesn't show
   const chosen = PAGES.some(([k]) => k === src) ? src : g ? 'original' : null;
-  const page = chosen || (v.qs.length || v.xs.length ? 'refined' : 'original');
+  const some = v.qs.length + v.xs.length > 0;
+  const page = chosen || (some || !v.groups.some(hasData) ? 'overview' : 'original');
   // Original results: the provider asked for, else the one with most
   if (page === 'original' && !(g && hasData(g))) g = v.groups.filter(hasData).sort((a, b) => resultsIn(b) - resultsIn(a))[0];
   const onSource = page === 'original' && !!g;
-  const arrived = !chosen && page === 'refined' && shownPage === d.query + '|original';
-  shownPage = chosen ? '' : d.query + '|' + page;
+  const arrived = !chosen && some && shownPage === d.query;
+  shownPage = chosen || some ? '' : d.query;
   document.title = `${onSource ? g.name : PAGES.find(([k]) => k === page)[1]} · ${v.name} - Prepify`;
   layoutEl().classList.remove('wide');
   $('#report').innerHTML = companyHeadHtml(d, v) + providersHtml(d, v, onSource ? g.name : null) + pagesHtml(d, v, page) + (onSource ? '<div id="source-page"></div>' : pageHtml(page, d, v));
@@ -1423,6 +1424,7 @@ function render(d, src = null) {
 }
 
 function pageHtml(page, d, v) {
+  if (page === 'overview') return overviewHtml(d, v);
   if (page === 'refined') return refinedHtml(d, v);
   if (page === 'JD') return `<section class="section"><h2>Job description</h2>${emptyHtml('No job description added yet', // with one, renderJdPage draws the page
     'Paste the job description to see an overview, the skills to focus on, the likely rounds and a prep plan. You can download it all as a PDF.',
@@ -1439,6 +1441,7 @@ function wirePage(d, name) {
   });
   wirePdf();
   wireQuestions();
+  $$('[data-open]').forEach(b => b.onclick = () => openItem(b.dataset.kind, +b.dataset.n, b.dataset.open));
   wireBrief(d);
   wireAsk();
   wireCards(name);
@@ -1464,13 +1467,15 @@ function companyHeadHtml(d, v) {
 function pagesHtml(d, v, page) {
   const count = { refined: v.qs.length + v.xs.length, original: v.groups.reduce((n, g) => n + resultsIn(g), 0) };
   return `<nav class="tabs pages" aria-label="Pages for ${esc(v.name)}">${PAGES.map(([k, label]) =>
-    `<a class="tab ${k === page ? 'active' : ''}" href="${urlFor(d.query, k)}" data-nav ${k === page ? 'aria-current="page"' : ''}>${label}${count[k] === undefined ? '' : `<span>${count[k]}</span>`}</a>`).join('')}</nav>`;
+    `<a class="tab ${k === page ? 'active' : ''}" href="${urlFor(d.query, k)}" data-nav ${k === page ? 'aria-current="page"' : ''}>${label}${count[k] === undefined ? '' : `<span>${count[k]}</span>`}</a>`).join('')}</nav>` +
+    (count.original ? `<div class="page-pdf"><p>Everything here in one refined PDF.</p>
+      <button class="btn primary" type="button" data-pdf=""><span aria-hidden="true">↓ </span>Download PDF</button></div>` : '');
 }
 
 // A page with nothing to show yet: why, and the one thing to do about it.
 function emptyPageHtml(page, d, v) {
   const title = PAGES.find(([k]) => k === page)[1];
-  const what = { original: 'each one opens here exactly as the site gave it', refined: 'every question and experience appears here, sorted by provider', brief: 'AI can sum up how they interview',
+  const what = { overview: 'their interviews are summed up here', original: 'each one opens here exactly as the site gave it', refined: 'every question and experience appears here, sorted by provider', brief: 'AI can sum up how they interview',
                  practise: 'you can practise answering their questions', ask: 'you can ask anything about them' }[page];
   const pullAll = '<button class="btn primary" type="button" data-pull-all>Pull all sources</button>';
   const [head, text, action] =
@@ -1483,6 +1488,60 @@ function emptyPageHtml(page, d, v) {
   return `<section class="section" data-live="${page}"><h2>${title}</h2>${emptyHtml(head, text, action)}</section>`;
 }
 
+// ----- Overview: what all the providers say, in short; every item opens in Refined and Original results -----
+const OVERVIEW = { questions: 8, experiences: 6 };
+function overviewHtml(d, v) {
+  if (!v.qs.length && !v.xs.length) return emptyPageHtml('overview', d, v);
+  const c = aiEntry();
+  const brief = c && c.ai && c.ai.brief && c.ai.brief.data.overview;
+  const subjects = new Map();
+  v.qs.forEach(q => subjects.set(q.subject, (subjects.get(q.subject) || 0) + 1));
+  const item = (kind, n, title, note, sources) => {
+    const open = (where, cls, text) => `<button class="${cls}" type="button" data-kind="${kind}" data-n="${n}" data-open="${esc(where)}">${text}</button>`;
+    return `<li>${open('refined', 'ov-title', esc(title))}${note ? `<p class="why">${esc(note)}</p>` : ''}
+      <div class="qa-tags">${open('refined', 'btn small', 'Refined')}${sources.map(s => open(s, 'btn small', `Original on ${esc(s)}`)).join('')}</div></li>`;
+  };
+  const box = (kind, title, sub, all, row) => all.length ? `<section class="section">
+      <h2>${title} <span class="n">${all.length}</span></h2>
+      <p class="sub">${sub}</p>
+      <ol class="ov-list">${all.slice(0, OVERVIEW[kind]).map(row).join('')}</ol>
+      ${all.length > OVERVIEW[kind] ? `<div class="actions"><button class="btn" type="button" data-kind="${kind}" data-n="0" data-open="refined">See all ${plural(all.length, kind.slice(0, -1))}</button></div>` : ''}
+    </section>` : '';
+  return (brief ? `<section class="section"><h2>In short <span class="tag ai">AI</span></h2><p>${esc(brief)}</p></section>` : '') +
+    processHtml(processSummary(d)) +
+    (v.qs.length ? `<section class="section"><h2>What they ask about</h2>
+      <ol class="rounds">${[...subjects].sort((a, b) => b[1] - a[1]).map(([s, n]) => `<li><b>${esc(s)}</b>${textBar(n, v.qs.length)}<span>${plural(n, 'question')}</span></li>`).join('')}</ol></section>` : '') +
+    box('questions', 'Top questions', 'What fits your search first, then what was reported most. Click one to read its answer.', v.qs,
+      (q, n) => item('questions', n, q.text, q.why.join(' · '), [...q.sources])) +
+    box('experiences', 'Interview experiences', 'The role you searched first, then the newest. Click one to read it all.', v.xs,
+      (x, n) => item('experiences', n, cleanRole(x.role) || `Interview experience ${n + 1}`, [x.source, x.date, x.location, x.outcome].filter(Boolean).join(' · '), [x.source]));
+}
+
+// Opens question or experience number n of the curated list, where: 'refined' or the name of a source.
+function openItem(kind, n, where) {
+  const d = lastData;
+  const item = (kind === 'questions' ? curateQuestions(d) : curateExperiences(d))[n];
+  const refined = where === 'refined';
+  go(d.query, true, where, refined ? null : kind);
+  let at = n;
+  if (!refined && kind === 'experiences') {
+    const pulled = d.original.experiences[d.experiences.indexOf(item)];
+    at = d.original.experiences.filter(x => x.source === where).sort(byDateDesc).indexOf(pulled);
+  } else {
+    // a source shows its own wording, so find it by what the AI tidying made of it
+    if (!refined) at = qView.list.findIndex(q => dupKey((own(d.tags, norm(q.text)) || {}).g || q.group) === dupKey(item.group));
+    Object.assign(qView, NO_FILTER, refined ? { kind, by: 'best' } : {}, { shown: { [refined ? '' : where]: Math.max(at + 1, FIRST.list) } });
+    $('#qa-filter').value = '';
+    drawQuestions();
+  }
+  const card = $$(kind === 'questions' ? '#q-list .qa-card' : '#report .xp-card')[at];
+  if (!card) return;
+  card.classList.add('found');
+  if (kind === 'experiences') card.open = true;
+  card.scrollIntoView();
+  (card.querySelector('summary') || card).focus({ preventScroll: true });
+}
+
 // ----- Refined results: every provider in one clean format, each question once -----
 function refinedHtml(d, v) {
   if (!v.qs.length && !v.xs.length) return emptyPageHtml('refined', d, v);
@@ -1492,7 +1551,7 @@ function refinedHtml(d, v) {
   const made = madeFrom(v.groups.flatMap(g => g.questions), d.tags, v.qs.length);
   const parts = [made.tidied && `${made.tidied} tidied with AI`, made.merged && `${plural(made.merged, 'repeat')} merged`,
     made.left && `${made.left} that ${made.left === 1 ? "wasn't a question" : "weren't questions"} left out`].filter(Boolean);
-  return processHtml(processSummary(d)) + `<section class="section" id="refined">
+  return `<section class="section" id="refined">
     <h2>Refined results <span class="n">${v.qs.length + v.xs.length}</span></h2>
     ${parts.length ? `<p class="sub">Made from ${plural(made.given, 'original question')}: ${parts.join(', ')}.</p>` : ''}
     ${aiStripHtml(d)}
@@ -1763,7 +1822,7 @@ function renderSourcePage(d, g) {
           ? `${plural(g.official.length, 'official page')} · ${plural(g.official.reduce((n, pg) => n + (pg.sections || []).length, 0), 'section')}`
           : `${plural(counts.experiences, 'experience')} · ${plural(counts.questions, 'question')} · ${plural(g.answers, 'answer')}${counts.reviews ? ' · ' + plural(counts.reviews, 'review') : ''}`} · pulled ${fmtDate(g.newest)}</p>
       <div class="actions">
-        <button class="btn primary" data-pdf="${esc(g.name)}">Download ${esc(g.name)} PDF</button>
+        <button class="btn" data-pdf="${esc(g.name)}">Download only ${esc(g.name)}</button>
         ${SITES[g.name] && !SITES[g.name].linkOnly ? `<button class="btn" id="refresh-src" data-src="${esc(g.name)}">Pull again</button>` : ''}
         ${s.url && s.url(name) ? `<a class="btn" href="${safeUrl(s.url(name))}" target="_blank" rel="noopener noreferrer">Open ${esc(g.name)} ↗</a>` : ''}
       </div>
