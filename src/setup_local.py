@@ -5,7 +5,7 @@ import sys
 
 import requests
 
-APP_VERSION = '1.0.0'
+APP_VERSION = '1.0.7'
 
 # The user list: Supabase Auth in the developer's project. Empty: nobody is recorded. Only the publishable key may
 # go here, because it ships inside the app.
