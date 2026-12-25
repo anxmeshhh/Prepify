@@ -287,6 +287,17 @@ a.tab:hover { text-decoration: none; }
 .ov-title:hover { color: var(--accent); text-decoration: underline; }
 .qa-card, .xp-card { scroll-margin-top: calc(var(--bar-h) + 76px); }
 .qa-card.found, .xp-card.found { outline: 2px solid var(--accent); outline-offset: 8px; border-radius: 2px; }
+button.chip-btn[data-show] { cursor: pointer; }
+.chips.static button.chip-btn:hover, .chips.static button.chip-btn:focus-visible { border-color: var(--accent); color: var(--text); }
+.rounds .ov-title { margin-right: 12px; }
+.jd-steps .ov-title { font-weight: 400; }
+/* sources still being read */
+.ov-busy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 var(--gap); font-size: 14px; }
+.ov-busy .spinner::before { margin-right: 0; }
+.ov-busy > span:last-child { color: var(--muted); font-size: 13px; }
+.skel { display: grid; gap: 14px; padding: 6px 0; }
+.skel span { height: 14px; border-radius: 3px; background: linear-gradient(90deg, var(--border) 25%, var(--border-strong) 50%, var(--border) 75%) 0 0 / 200% 100%; animation: loading 1.4s linear infinite; }
+@keyframes loading { from { background-position: 200% 0; } to { background-position: 0 0; } }
 /* rounds, in order, with how many experiences mention each */
 .rounds { display: flex; flex-wrap: wrap; gap: 6px 52px; padding-left: 28px; font-size: 14px; }
 .rounds li > * { vertical-align: middle; }

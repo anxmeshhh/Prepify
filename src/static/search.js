@@ -1491,19 +1491,21 @@ function emptyPageHtml(page, d, v) {
 
 // ----- Overview: what all the providers say, in short; every item opens in Refined and Original results -----
 const OVERVIEW = { questions: 8, experiences: 6 };
+// Where a skill is looked for. An experience's questions are questions of their own, so they aren't counted twice.
+const skillText = (x) => x.text || [x.process, x.tips, ...(x.rounds || []).map(r => `${r.name} ${r.detail || ''}`)].join(' ');
 const tallyOf = (names) => { const m = new Map(); names.forEach(n => { if (n) m.set(n, (m.get(n) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
 
 // Everything the overview shows, counted from what was pulled; the job description adds its facts when it is for this company.
 function overviewOf(d, v) {
-  const said = [...v.qs.map(q => q.text), ...v.xs.map(x => [x.process, x.tips, ...(x.rounds || []).map(r => `${r.name} ${r.detail || ''}`)].join(' '))];
+  const said = [...v.qs, ...v.xs].map(skillText);
   const jd = jdNow() && norm(jdNow().company) === norm(v.name) ? jdNow() : null;
   const outcomes = v.xs.map(x => outcomeKind(x.outcome));
   const count = (kind) => outcomes.filter(o => o === kind).length;
-  const hard = tallyOf(v.xs.map(x => sentence(x.difficulty)));
+  const hard = tallyOf(v.xs.map(x => sentence(String(x.difficulty || '').replace(/ interview$/i, ''))));
   const at = Math.max(0, ...v.xs.map(xpTime), ...v.qs.map(q => q.at));
   const facts = [...(jd ? jdFacts(jd).filter(([k]) => k !== 'Company') : []),
     ['Role', d.parsed.role || (tallyOf(v.xs.map(x => cleanRole(x.role)))[0] || [])[0]],
-    ['Location', tallyOf(v.xs.map(x => x.location)).slice(0, 3).map(([l]) => l).join(' · ')],
+    ['Location', tallyOf(v.xs.map(x => (/^r\//.test(x.location) ? '' : x.location))).slice(0, 3).map(([l]) => l).join(' · ')],
     ['Difficulty', hard.length && `${hard[0][0]} (${hard[0][1]} of ${hard.reduce((n, [, c]) => n + c, 0)})`],
     ['Outcomes', [count('good') && `${count('good')} selected`, count('bad') && `${count('bad')} not selected`].filter(Boolean).join(', ')],
     ['Questions', v.qs.length && `${v.qs.length}, ${v.qs.filter(q => q.answers.length).length} with an answer`],
@@ -1518,8 +1520,22 @@ function overviewOf(d, v) {
 const overviewTabs = (o, v) => [['overview', 'Overview'], ['skills', 'Skills', o.skills.length || o.subjects.length], ['rounds', 'Interview rounds', o.process.rounds.length],
   ['questions', 'Top questions', Math.min(v.qs.length, OVERVIEW.questions)], ['experiences', 'Experiences', Math.min(v.xs.length, OVERVIEW.experiences)]].filter(([, , n]) => n !== 0);
 
+// While sources are being read: which ones, how far along, and that this page follows.
+function readingHtml(v) {
+  const now = readingNow(v);
+  if (!now.length) return '';
+  const all = pullsOf(v).length;
+  return `<p class="ov-busy"><span class="spinner" aria-hidden="true"></span><b>Reading ${esc(listNames(now))}</b>${textBar(all - now.length, all)}
+    <span>${all - now.length} of ${all} done. The overview updates as each one finishes.</span></p>`;
+}
+const skeleton = (title, widths) => `<section class="section"><h2>${title}</h2><div class="skel" aria-hidden="true">${widths.map(w => `<span style="width:${w}%"></span>`).join('')}</div></section>`;
+
 function overviewHtml(d, v) {
-  if (!v.qs.length && !v.xs.length) return emptyPageHtml('overview', d, v);
+  if (!v.qs.length && !v.xs.length) {
+    return !readingNow(v).length ? emptyPageHtml('overview', d, v)
+      : `<div data-live="overview"><div id="ov-status" role="status">${readingHtml(v)}</div>
+        <div class="jd-grid">${skeleton('At a glance', [55, 70, 45, 80, 60, 50])}${skeleton('What to focus on', [90, 75, 85, 40, 55, 45])}</div></div>`;
+  }
   const o = overviewOf(d, v);
   const tabs = overviewTabs(o, v);
   const wanted = new URLSearchParams(location.search).get('tab');
@@ -1527,6 +1543,7 @@ function overviewHtml(d, v) {
   return `<nav class="tabs" role="tablist" id="overview-tabs">
       ${tabs.map(([k, label, n]) => `<button class="tab ${k === tab ? 'active' : ''}" type="button" role="tab" aria-selected="${k === tab}" data-tab="${k}">${label}${n ? `<span>${n}</span>` : ''}</button>`).join('')}
     </nav>
+    <div id="ov-status" role="status">${readingHtml(v)}</div>
     <div id="tab-body" role="tabpanel">${overviewTab(tab, v, o)}</div>`;
 }
 
@@ -1537,20 +1554,38 @@ function wireOverview(d) {
     markTab(k);
     history.replaceState({ q: d.query, src: 'overview', tab: k }, '', urlFor(d.query, 'overview', k));
     $('#tab-body').innerHTML = overviewTab(k, v, overviewOf(d, v));
+    $('#tab-body').classList.add('tab-enter');
     wireOpen();
   });
   wireOpen();
 }
 const wireOpen = () => $$('[data-open]').forEach(b => b.onclick = () => openItem(b.dataset.kind, +b.dataset.n, b.dataset.open));
 
+// A tag that opens Refined results showing only what it names. by: 'skill', 'round' or 'pick' (a subject).
+const showBtn = (by, name, cls = 'ov-title', more = '') => `<button class="${cls}" type="button" data-show="${by}" data-value="${esc(name)}" title="Show these in Refined results">${esc(name)}${more}</button>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-show]');
+  if (!b) return;
+  const { show, value } = b.dataset;
+  go(lastData.query, true, 'refined');
+  Object.assign(qView, NO_FILTER, { [show]: value, kind: 'questions', shown: {} });
+  if (!matching().length) qView.kind = 'experiences';
+  $('#qa-filter').value = '';
+  drawQuestions();
+  $('#refined').scrollIntoView();
+  const chosen = [...$$('#q-chips .chip-btn')].find(x => x.dataset.set === show && x.dataset.value === value);
+  if (chosen) chosen.focus({ preventScroll: true });
+});
+
 function overviewTab(k, v, o) {
   if (k === 'overview') {
     const c = aiEntry();
     const brief = c && c.ai && c.ai.brief && c.ai.brief.data.overview;
     const needed = o.jd ? requiredSkills(o.jd).map(s => [s.name, s.mentions]) : [];
-    const [sub, chips] = needed.length ? ['The skills the job description requires, most mentioned first.', needed]
-      : o.skills.length ? ['The skills that came up, most often first.', o.skills]
-      : ['The subjects asked about, most often first.', o.subjects];
+    const [sub, chips, by] = needed.length ? ['The skills the job description requires, most mentioned first.', needed, 'skill']
+      : o.skills.length ? ['The skills that came up, most often first. Click one to see where.', o.skills, 'skill']
+      : ['The subjects asked about, most often first. Click one to see its questions.', o.subjects, 'pick'];
+    const opens = (name) => by === 'pick' || o.skills.some(([s]) => s === name);      // a JD skill nobody was asked about has nothing to open
     const likely = !o.process.rounds.length && o.jd ? o.jd.analysis.rounds : [];
     const proof = o.jd && o.jd.analysis.experience && o.jd.analysis.experience.evidence;
     return `<div class="jd-grid">
@@ -1562,18 +1597,18 @@ function overviewTab(k, v, o) {
         <section class="section">
           <h2>What to focus on</h2>
           <p class="sub">${sub}</p>
-          <div class="chips static">${chips.slice(0, 12).map(([name, n]) => `<span class="chip-btn">${esc(name)}${n > 1 ? ` <span>×${n}</span>` : ''}</span>`).join('') || '<span class="muted">Nothing specific yet.</span>'}</div>
+          <div class="chips static">${chips.slice(0, 12).map(([name, n]) => { const times = n > 1 ? ` <span>×${n}</span>` : ''; return opens(name) ? showBtn(by, name, 'chip-btn', times) : `<span class="chip-btn">${esc(name)}${times}</span>`; }).join('') || '<span class="muted">Nothing specific yet.</span>'}</div>
           <h3 class="mt">${likely.length ? 'Likely rounds' : 'Interview rounds'}</h3>
-          ${likely.length || o.process.rounds.length ? `<ol class="jd-steps">${(likely.length ? likely : o.process.rounds).map(r => `<li>${esc(r.name)}</li>`).join('')}</ol>`
+          ${likely.length || o.process.rounds.length ? `<ol class="jd-steps">${likely.length ? likely.map(r => `<li>${esc(r.name)}</li>`).join('') : o.process.rounds.map(r => `<li>${showBtn('round', r.name)}</li>`).join('')}</ol>`
             : '<p class="muted">Nothing that was pulled names the rounds.</p>'}
         </section>
       </div>
       ${brief ? `<section class="section"><h2>In short <span class="tag ai">AI</span></h2><p>${esc(brief)}</p></section>` : ''}`;
   }
-  const bars = (title, sub, list, max, word) => list.length ? `<section class="section"><h2>${title}</h2><p class="sub">${sub}</p>
-      <ol class="rounds">${list.map(([s, n]) => `<li><b>${esc(s)}</b>${textBar(n, max)}<span>${plural(n, word)}</span></li>`).join('')}</ol></section>` : '';
-  if (k === 'skills') return bars('Skills', 'How many of the questions and experiences bring up each one.', o.skills, v.qs.length + v.xs.length, 'time') +
-    bars('What they ask about', 'The questions by subject.', o.subjects, v.qs.length, 'question');
+  const bars = (by, title, sub, list, max, word) => list.length ? `<section class="section"><h2>${title}</h2><p class="sub">${sub}</p>
+      <ol class="rounds">${list.map(([s, n]) => `<li>${showBtn(by, s)}${textBar(n, max)}<span>${plural(n, word)}</span></li>`).join('')}</ol></section>` : '';
+  if (k === 'skills') return bars('skill', 'Skills', 'How many of the questions and experiences bring up each one. Click one to see them.', o.skills, v.qs.length + v.xs.length, 'time') +
+    bars('pick', 'What they ask about', 'The questions by subject.', o.subjects, v.qs.length, 'question');
   if (k === 'rounds') return processHtml(o.process);
 
   const item = (kind, n, title, note, sources) => {
@@ -1653,13 +1688,13 @@ function processHtml(p, title = 'Interview process') {
   return `<section class="section" id="process">
     <h2>${title}</h2>
     ${p.based ? `<p class="sub">Rounds named in ${p.based === p.total ? 'all of' : `${p.based} of`} the ${plural(p.total, 'experience')} pulled, in the order candidates met them. ${notes}</p>
-      <ol class="rounds">${p.rounds.map(r => `<li><b>${esc(r.name)}</b>${textBar(r.n, p.based)}<span>${r.n} of ${plural(p.based, 'experience')}</span></li>`).join('')}</ol>`
+      <ol class="rounds">${p.rounds.map(r => `<li>${showBtn('round', r.name)}${textBar(r.n, p.based)}<span>${r.n} of ${plural(p.based, 'experience')}</span></li>`).join('')}</ol>`
       : `<p class="sub">None of the ${plural(p.total, 'experience')} pulled ${p.total === 1 ? 'names' : 'name'} the interview rounds.</p>`}
   </section>`;
 }
 
 // ----- the list and its filters: Refined results, and the questions on one source's own page (site) -----
-const NO_FILTER = { from: '', pick: '', round: '', text: '' };
+const NO_FILTER = { from: '', pick: '', round: '', text: '', skill: '' };
 const views = {};                          // each page keeps its filters while you look at another one
 let qView = null;
 function openView(key, items) {
@@ -1690,14 +1725,16 @@ const Q_PICKS = {
   __fit: (q) => q.fit.length > 0,
   __jd: (q) => jdSkillsIn(q.text).length > 0
 };
+const skillIs = (name) => { const s = name && auth.skills.find(x => x.name === name); return (x) => !s || asksAbout(s, skillText(x)); };
 // What the chosen filters leave; "but" tries one of them with another value.
 function matching(but = {}) {
   const f = { ...qView, ...but };
   const text = f.text.trim().toLowerCase();
+  const bySkill = skillIs(f.skill);
   if (f.kind === 'experiences') {
-    return f.xps.filter(x => (!f.from || x.source === f.from) && (!f.round || x.kinds.includes(f.round)) && (!text || x.find.includes(text)));
+    return f.xps.filter(x => bySkill(x) && (!f.from || x.source === f.from) && (!f.round || x.kinds.includes(f.round)) && (!text || x.find.includes(text)));
   }
-  return f.list.filter(q => (!f.from || q.sources.has(f.from)) && (Q_PICKS[f.pick] ? Q_PICKS[f.pick](q) : q.subject === f.pick) && (!f.round || q.rounds.has(f.round)) &&
+  return f.list.filter(q => bySkill(q) && (!f.from || q.sources.has(f.from)) && (Q_PICKS[f.pick] ? Q_PICKS[f.pick](q) : q.subject === f.pick) && (!f.round || q.rounds.has(f.round)) &&
     (!text || [q.text, q.subject, ...q.rounds, ...q.sources].join(' ').toLowerCase().includes(text)));
 }
 
@@ -1719,9 +1756,10 @@ function filterChips() {
   let show = '';
   let order = '';
   if (!qView.site) {
-    show = qView.list.length && qView.xps.length ? group('Show', chip('kind', 'questions', 'Questions', qView.list.length) + chip('kind', 'experiences', 'Experiences', qView.xps.length), 'seg') : '';
+    show = qView.list.length && qView.xps.length ? group('Show', chip('kind', 'questions', 'Questions', qView.list.filter(skillIs(qView.skill)).length) + chip('kind', 'experiences', 'Experiences', qView.xps.filter(skillIs(qView.skill)).length), 'seg') : '';
     order = row('Order', chip('by', 'provider', 'By provider') + chip('by', 'best', 'Best first'), 'seg');
     const any = matching({ from: '' });
+    if (qView.skill) rows.push(row('Skill', chip('skill', '', 'All') + chip('skill', qView.skill, qView.skill, matching().length)));
     rows.push(row('Provider', chip('from', '', 'All', any.length) + tally(any, x => (asked ? [...x.sources] : [x.source]), qView.from).map(([s, n]) => chip('from', s, s, n)).join('')));
   }
   if (asked) {
@@ -1870,7 +1908,9 @@ function refreshBoxes() {
   const box = $('#sources');
   const current = box && box.querySelector('.src-tile.current');
   if (box) box.outerHTML = providersHtml(lastData, v, current && current.dataset.name);
+  const status = $('#ov-status');
   const live = $('[data-live]');
+  if (status && status.dataset.for !== readingNow(v).join()) { status.dataset.for = readingNow(v).join(); status.innerHTML = readingHtml(v); }
   if (live) live.outerHTML = pageHtml(live.dataset.live, lastData, v);
   wirePage(lastData, v.name);
 }
