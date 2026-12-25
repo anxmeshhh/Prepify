@@ -2,10 +2,10 @@
 
 <p align="center">
   <a href="README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-fab283?style=for-the-badge" /></a>
-  <a href="docs/SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-2b3137?style=for-the-badge" /></a>
-  <a href="docs/HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
-  <a href="docs/SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-2b3137?style=for-the-badge" /></a>
-  <a href="docs/HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-2b3137?style=for-the-badge" /></a>
+  <a href="docs/SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-1f6feb?style=for-the-badge" /></a>
+  <a href="docs/HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-1f6feb?style=for-the-badge" /></a>
+  <a href="docs/SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-1f6feb?style=for-the-badge" /></a>
+  <a href="docs/HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-1f6feb?style=for-the-badge" /></a>
 </p>
 
 **Search any company and see its interview rounds, reported questions and candidate experiences on one page, with a link to the source of each one.**

@@ -1,9 +1,9 @@
 <p align="center">
-  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-2b3137?style=for-the-badge" /></a>
-  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-2b3137?style=for-the-badge" /></a>
-  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-1f6feb?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-1f6feb?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-1f6feb?style=for-the-badge" /></a>
   <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-fab283?style=for-the-badge" /></a>
-  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-2b3137?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-1f6feb?style=for-the-badge" /></a>
 </p>
 
 # Security and privacy
@@ -30,9 +30,9 @@ No app can promise perfect security. If you find a problem, please tell the deve
 ---
 
 <p align="center">
-  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-2b3137?style=for-the-badge" /></a>
-  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-2b3137?style=for-the-badge" /></a>
-  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-2b3137?style=for-the-badge" /></a>
+  <a href="../README.md"><img alt="Home" height="36" src="https://img.shields.io/badge/Home-1f6feb?style=for-the-badge" /></a>
+  <a href="SETUP.md"><img alt="Setup" height="36" src="https://img.shields.io/badge/Setup-1f6feb?style=for-the-badge" /></a>
+  <a href="HOW-IT-WORKS.md"><img alt="How it works" height="36" src="https://img.shields.io/badge/How%20it%20works-1f6feb?style=for-the-badge" /></a>
   <a href="SECURITY.md"><img alt="Security" height="36" src="https://img.shields.io/badge/Security-fab283?style=for-the-badge" /></a>
-  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-2b3137?style=for-the-badge" /></a>
+  <a href="HELP.md"><img alt="Help" height="36" src="https://img.shields.io/badge/Help-1f6feb?style=for-the-badge" /></a>
 </p>
