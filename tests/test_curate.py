@@ -166,6 +166,18 @@ const tests = {
     same(got[1], ['Reverse a list', 'Turn a list around', 'Like and share', 'What is SQL?']);
     same(got[2], ['Reverse a linked list', 'What is SQL?']);
   },
+  'the overview lists questions and experiences, each with a way to its refined and original version'() {
+    const html = vm.runInContext(`(() => {
+      store = { companies: { acme: { name: 'Acme', questions: [{ text: 'What is SQL?', source: 'G' }, { text: 'What is SQL?', source: 'L' }], reviews: [],
+        experiences: [{ source: 'G', role: '<img src=x>', questions: [], date: '2026-05-01' }], ai: { tags: {}, answers: {}, asks: [], asked: {} } } } };
+      lastParsed = { query: 'acme', parsed: { company: 'Acme' } };
+      const d = buildData();
+      return overviewHtml(d, companyView(d));
+    })()`, web);
+    const opens = [...html.matchAll(/data-kind="(\w+)" data-n="(\d+)" data-open="(\w+)"/g)].map(m => m.slice(1).join(' '));
+    same(opens, ['questions 0 refined', 'questions 0 refined', 'questions 0 G', 'questions 0 L', 'experiences 0 refined', 'experiences 0 refined', 'experiences 0 G']);
+    assert.ok(!html.includes('<img'));
+  },
   'SQL questions match a job that asks for SQL, even when they do not say SQL'() {
     const js = (code) => vm.runInContext(code, web);
     js("store = { companies: {}, jd: { analysis: { skills: [{ name: 'SQL', pattern: '\\\\bsql\\\\b' }, { name: 'Java', pattern: '\\\\bjava\\\\b' }] } } }");
@@ -214,4 +226,4 @@ for (const [name, run] of Object.entries(tests)) {
 @pytest.mark.skipif(not shutil.which('node'), reason='needs Node to run the browser code')
 def test_curate():
     r = subprocess.run(['node', '-'], input=JS, capture_output=True, text=True, encoding='utf-8', cwd=os.path.join(ROOT, 'src'), timeout=60)
-    assert r.returncode == 0 and r.stdout.count('ok   ') == 23, r.stdout + r.stderr
+    assert r.returncode == 0 and r.stdout.count('ok   ') == 24, r.stdout + r.stderr

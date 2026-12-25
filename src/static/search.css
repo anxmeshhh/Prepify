@@ -276,6 +276,17 @@ a.tab:hover { text-decoration: none; }
 .company-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 24px; padding-bottom: 12px; }
 .company-head > h2:first-child { grid-column: 1 / -1; justify-self: start; margin-bottom: 0; }
 .company-head .actions { margin-top: 0; }
+/* the whole PDF, offered on every page of the company */
+.page-pdf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin-bottom: var(--gap); }
+.page-pdf p { margin: 0; color: var(--muted); font-size: 14px; }
+/* overview: each question and experience in short */
+.ov-list { list-style: none; margin: 0; padding: 0; }
+.ov-list li { padding: 14px 0; border-top: 1px solid var(--border); }
+.ov-list li:first-child { border-top: 0; padding-top: 4px; }
+.ov-title { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.ov-title:hover { color: var(--accent); text-decoration: underline; }
+.qa-card, .xp-card { scroll-margin-top: calc(var(--bar-h) + 76px); }
+.qa-card.found, .xp-card.found { outline: 2px solid var(--accent); outline-offset: 8px; border-radius: 2px; }
 /* rounds, in order, with how many experiences mention each */
 .rounds { display: flex; flex-wrap: wrap; gap: 6px 52px; padding-left: 28px; font-size: 14px; }
 .rounds li > * { vertical-align: middle; }
@@ -544,8 +555,9 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 }
 
 /* ---------- narrower windows ---------- */
+@media (max-width: 1400px) { .pages .tab { padding: 12px 9px; font-size: 13px; } }
 @media (max-width: 1024px) {
-  .pages .tab { padding: 12px 9px; font-size: 13px; }
+  .pages .tab { padding: 12px 7px; }
   :root { --bar-h: 118px; }
   .topbar-inner { flex-wrap: wrap; gap: 10px 16px; }
   .topbar .searchbar { order: 3; flex-basis: 100%; max-width: none; }
@@ -556,7 +568,7 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
   :root { --box-pad: 16px; }
   .auth .user { max-width: 130px; }
   .modal-box { --box-pad: 18px; }
-  /* all five pages stay in sight: two short lines instead of a row that scrolls */
+  /* all the pages stay in sight: two short lines instead of a row that scrolls */
   .pages { position: static; flex-wrap: wrap; }
   .pages .tab { padding: 10px; font-size: 13px; }
   #refined .qa-tools { grid-template-columns: minmax(0, 1fr); }

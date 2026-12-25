@@ -20,7 +20,7 @@ These pictures use made-up sample data.
 
 **Results:** every site in its own box, with what it gave, and the interview rounds below.
 
-![Results page with one box per site and the interview rounds](results.png)
+![Overview with one box per site, the interview rounds and the top questions](results.png)
 
 **Questions:** repeats are merged, with answers and filters.
 
