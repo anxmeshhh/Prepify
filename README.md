@@ -11,6 +11,22 @@
 - **Job description check:** paste a job description to see its skills, likely rounds and a prep plan.
 - **AI help (optional):** model answers, practice feedback and mock interviews.
 
+## See inside
+
+These pictures use made-up sample data.
+
+**Results:** every site in its own box, with what it gave, and the interview rounds below.
+
+![Results page with one box per site and the interview rounds](docs/results.png)
+
+**Questions:** repeats are merged, with answers and filters.
+
+![List of interview questions with answers and filters](docs/questions.png)
+
+**Job description:** paste one to see the key facts, skills to focus on and likely rounds.
+
+![Job description page with key facts, skills and likely rounds](docs/job-description.png)
+
 ## Why you can trust it
 
 - 🔓 **Open source:** all the code is here for anyone to read.
@@ -135,6 +151,10 @@ Start Prepify the same way as in step 2. Your saved companies are on the home pa
 - With AI assist on, your searches, pulled questions and job descriptions go to Groq. Your resume goes only for the AI resume match, and a practice answer only when you ask for feedback on it.
 
 No app can promise perfect security. If you find a problem, please tell the developer privately instead of posting the details in public.
+
+## Coming next
+
+**Planned for 31 January 2027:** new sources for previously asked online assessment (OA) questions, company by company, connected through the Prepify extension.
 
 ## For developers
 
