@@ -169,15 +169,16 @@ const tests = {
   'the overview lists questions and experiences, each with a way to its refined and original version'() {
     const html = vm.runInContext(`(() => {
       store = { companies: { acme: { name: 'Acme', questions: [{ text: 'What is SQL?', source: 'G' }, { text: 'What is SQL?', source: 'L' }], reviews: [],
-        experiences: [{ source: 'G', role: '<img src=x>', questions: [], date: '2026-05-01' }], ai: { tags: {}, answers: {}, asks: [], asked: {} } } } };
+        experiences: [{ source: 'G', role: '<img src=x>', location: 'Pune', process: 'Lots of SQL', questions: [], date: '2026-05-01' }, { source: 'R', role: 'x', location: 'r/jobs', questions: [], date: '2026-04-01' }], ai: { tags: {}, answers: {}, asks: [], asked: {} } } } };
       lastParsed = { query: 'acme', parsed: { company: 'Acme' } };
       const d = buildData();
       const v = companyView(d), o = (auth.skills = [{ name: 'SQL', pattern: 'sql' }], overviewOf(d, v));
       return ['overview', 'skills', 'rounds', 'questions', 'experiences'].map(k => overviewTab(k, v, o)).join('');
     })()`, web);
-    assert.ok(html.includes('<dt>Questions</dt><dd>1, 0 with an answer</dd>') && html.includes('<span class="chip-btn">SQL</span>'));
+    assert.ok(html.includes('<dt>Questions</dt><dd>1, 0 with an answer</dd>') && /data-show="skill" data-value="SQL"[^>]*>SQL <span>×2</.test(html));
+    assert.ok(html.includes('<dt>Location</dt><dd>Pune</dd>'));             // a subreddit is not a place
     const opens = [...html.matchAll(/data-kind="(\w+)" data-n="(\d+)" data-open="(\w+)"/g)].map(m => m.slice(1).join(' '));
-    same(opens, ['questions 0 refined', 'questions 0 refined', 'questions 0 G', 'questions 0 L', 'experiences 0 refined', 'experiences 0 refined', 'experiences 0 G']);
+    same(opens, ['questions 0 refined', 'questions 0 refined', 'questions 0 G', 'questions 0 L', 'experiences 0 refined', 'experiences 0 refined', 'experiences 0 G', 'experiences 1 refined', 'experiences 1 refined', 'experiences 1 R']);
     assert.ok(!html.includes('<img'));
   },
   'SQL questions match a job that asks for SQL, even when they do not say SQL'() {
