@@ -12,6 +12,10 @@
 
 ⭐ **Trusted by 50+ members, and still growing.**
 
+<p align="center">
+  <a href="https://github.com/anxmeshhh/Prepify/releases/latest/download/Prepify-windows.zip"><img alt="Download Prepify for Windows" height="48" src="https://img.shields.io/badge/%E2%AC%87%20Download%20for%20Windows-2ea043?style=for-the-badge" /></a>
+</p>
+
 ![Prepify home page](docs/home.png)
 
 - **One search, many sites:** Glassdoor, AmbitionBox, Indeed, GeeksforGeeks, Code360, PrepInsta, LeetCode, Reddit and official careers pages.
@@ -21,7 +25,7 @@
 
 ## Start in 4 steps
 
-1. **Download:** click **Code → Download ZIP** at the top of this page, then extract it.
+1. **Download:** get [Prepify for Windows](https://github.com/anxmeshhh/Prepify/releases/latest/download/Prepify-windows.zip), then extract it. On a Mac or Linux, follow the [Setup page](docs/SETUP.md) instead.
 2. **Start:** open `desktop_app` and double-click **`Prepify.exe`**.
 3. **Add the extension and Groq key:** Prepify shows what is missing. Click **Show me how** and follow the pictures.
 4. **Sign in with Google**, type a company and click **Search**.
