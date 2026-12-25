@@ -88,13 +88,28 @@ Your key is like a password: don't share it. Prepify saves it only on your compu
 
 The extension is what brings questions from the sites into Prepify.
 
-1. In Chrome, type `chrome://extensions` in the address bar and press Enter.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** (top left).
-4. Choose the `extension` folder. If you use `Prepify.exe`, pick the one inside `desktop_app`.
-5. Go back to the Prepify tab and reload it.
+**1.** In Chrome, type `chrome://extensions` in the address bar and press Enter. Then turn on **Developer mode** (top right).
 
-✅ **It worked if** **Prepify Capture** is in your list of extensions.
+![Arrow pointing to the Developer mode switch at the top right](docs/extension-1.png)
+
+**2.** Click **Load unpacked** (top left).
+
+![Arrow pointing to the Load unpacked button at the top left](docs/extension-2.png)
+
+A window opens. Go to your Prepify folder, choose the `extension` folder and click **Select Folder**:
+
+```text
+Your Prepify folder
+├── desktop_app
+│   └── extension   ⬅️ choose this one if you use Prepify.exe
+└── extension       ⬅️ choose this one if you use start.bat or start.sh
+```
+
+**3.** **Prepify Capture** appears in your list. Go back to the Prepify tab and reload it.
+
+![Arrow pointing to Prepify Capture in the list of extensions](docs/extension-3.png)
+
+✅ **It worked if** Prepify Capture is there and its switch is on.
 
 ### Step 5: Sign in with Google
 
