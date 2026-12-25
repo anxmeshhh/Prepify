@@ -487,6 +487,23 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- what is still to set up, and the guide page ---------- */
+.setup-bar { max-width: var(--page); width: 100%; margin: 0 auto; padding: 0 var(--gutter); }
+.setup-bar .notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0 0; padding: 10px 16px; }
+.setup-bar p { flex: 1 1 280px; }
+.setup-bar .btn { margin: 0; }
+.guide { max-width: 1000px; margin: 0 auto; padding: 32px var(--gutter) 80px; }
+.guide p { margin-bottom: 10px; max-width: 90ch; }
+.guide img { display: block; width: 100%; height: auto; margin: 12px 0; border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.guide img[width="1190"] { max-width: 760px; }
+.guide .btn.small { margin-left: 6px; }
+.guide .actions { margin: 16px 0; }
+.guide-path code { overflow-wrap: anywhere; }
+.guide-status { list-style: none; display: grid; gap: 8px; font-size: 14px; }
+.guide-status a { display: inline-block; min-width: 170px; }
+.guide .ok { color: var(--good); }
+.guide .warn { color: var(--warn); }
+
 /* ---------- home ---------- */
 .home { min-height: 100vh; display: flex; flex-direction: column; }
 .corner { display: flex; justify-content: flex-end; padding: 16px var(--gutter); }
@@ -527,13 +544,14 @@ pre.code { margin-top: 10px; padding: 10px 12px; background: var(--panel); borde
 
 /* ---------- narrower windows ---------- */
 @media (max-width: 1024px) {
+  :root { --bar-h: 118px; }
+  .topbar-inner { flex-wrap: wrap; gap: 10px 16px; }
+  .topbar .searchbar { order: 3; flex-basis: 100%; max-width: none; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .side-col .btn { width: auto; }
 }
 @media (max-width: 640px) {
-  :root { --box-pad: 16px; --bar-h: 118px; }
-  .topbar-inner { flex-wrap: wrap; gap: 10px 16px; }
-  .topbar .searchbar { order: 3; flex-basis: 100%; }
+  :root { --box-pad: 16px; }
   .auth .user { max-width: 130px; }
   .modal-box { --box-pad: 18px; }
   /* all five pages stay in sight: two short lines instead of a row that scrolls */

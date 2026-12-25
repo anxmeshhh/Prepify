@@ -17,10 +17,10 @@ from requests.adapters import HTTPAdapter
 from werkzeug.exceptions import HTTPException
 
 # Where the app's files are (inside the bundle when packaged with PyInstaller), and where the user's
-# own settings live (next to Prepify.exe when packaged, next to app.py otherwise).
+# own settings live (next to Prepify.exe when packaged, in the main Prepify folder otherwise).
 FROZEN = getattr(sys, 'frozen', False)
 BUNDLE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
-HOME_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
+HOME_DIR = os.path.dirname(sys.executable if FROZEN else BUNDLE_DIR)
 
 try:  # settings from .env (GOOGLE_CLIENT_ID, PREPIFY_SECRET, GROQ_API_KEY); real environment variables win
     from dotenv import load_dotenv
@@ -785,6 +785,14 @@ def locate_source():
 @app.route('/')
 def home():
     return render_template('search.html')
+
+
+@app.route('/guide')
+def guide():
+    """How to add the extension and the Groq key, with pictures."""
+    folder = os.path.join(HOME_DIR, 'extension')          # next to the app, in both the .exe and the source copy
+    return render_template('guide.html', groq_key=ai.available(),
+                           folder=folder if not PUBLIC_URL and os.path.isdir(folder) else None)
 
 
 def _prepify_already_running():

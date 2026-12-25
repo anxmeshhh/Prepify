@@ -16,7 +16,7 @@ Thumbs.db
 .idea/
 .pytest_cache/
 
-# Packaging (python build_exe.py)
+# Packaging (python packaging/build_exe.py)
 build/
 dist/
 .prepify-usage.json

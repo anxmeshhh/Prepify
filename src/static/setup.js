@@ -1,5 +1,5 @@
-/* Prepify: first run on the person's own PC: their own Groq API key for the AI features (saved only in this
-   computer's settings). Uses helpers from search.js ($, esc, getJson, toast, auth, rerender) at call time. */
+/* Prepify: what a person adds once: the Chrome extension, and their own Groq API key for the AI features (saved only
+   in this computer's settings). The steps with pictures are on /guide (templates/guide.html). Uses helpers from search.js ($, esc, getJson, toast, auth, rerender) at call time. */
 
 const SETUP = { status: null };
 
@@ -32,6 +32,7 @@ function openGroqKey(firstRun = false) {
         <li>Click <b>Create API key</b> and copy it.</li>
         <li>Paste it below.</li>
       </ol>
+      <p class="modal-sub"><a href="/guide#groq" target="_blank" rel="noopener">See the steps with pictures</a></p>
       <div class="field">
         <label for="groq-key">Groq API key</label>
         <input id="groq-key" name="groq-key" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…" required />
@@ -57,6 +58,7 @@ function openGroqKey(firstRun = false) {
       if (r.ai) auth.ai = r.ai;
       if (SETUP.status) SETUP.status.groq_key = true;
       el.remove();
+      renderSetupBars();
       toast('Groq key saved. AI features are ready.');
       rerender();
     } catch (ex) {
@@ -68,6 +70,39 @@ function openGroqKey(firstRun = false) {
   };
 }
 
+// ---------- the Chrome extension ----------
+function openExtensionHelp(then) {
+  const el = setupModal('ext-modal', `
+    <div class="modal-box">
+      <h2 id="ext-title">Prepify extension not added</h2>
+      <p>Prepify needs its Chrome extension to bring in questions from the sites. You add it once, and the guide shows every click.</p>
+      <p class="modal-note">Already added it? Reload this page.</p>
+      <div class="actions">
+        <a class="btn primary" href="/guide#extension" target="_blank" rel="noopener" id="ext-guide">Show me how</a>
+        <button class="btn" type="button" onclick="location.reload()">Reload page</button>
+        <button class="btn" type="button" id="ext-later">Later</button>
+      </div>
+    </div>`);
+  el.setAttribute('aria-labelledby', 'ext-title');
+  $('#ext-later').onclick = () => { el.remove(); if (then) then(); };
+  setTimeout(() => $('#ext-guide').focus(), 0);
+}
+
+// What is still missing, at the top of every page until it's added.
+function renderSetupBars() {
+  if (!SETUP.status) return;
+  const ext = hasExtension() ? '' : `
+    <div class="notice"><p><b>Prepify extension not added.</b> Without it, Prepify can't bring in results from the sites.</p>
+      <a class="btn small" href="/guide#extension" target="_blank" rel="noopener">Show me how</a>
+      <button class="btn small" type="button" onclick="location.reload()">Reload page</button></div>`;
+  const key = SETUP.status.groq_key ? '' : `
+    <div class="notice"><p><b>Groq API key not added.</b> Only the AI features need it, and it's free.</p>
+      <a class="btn small" href="/guide#groq" target="_blank" rel="noopener">Show me how</a>
+      <button class="btn small" type="button" data-setup-key>Add key</button></div>`;
+  $$('[data-setup]').forEach(el => { el.innerHTML = ext + key; });
+  $$('[data-setup-key]').forEach(b => b.onclick = () => openGroqKey(false));
+}
+
 // ---------- on start ----------
 async function checkSetup() {
   try { localStorage.removeItem('prepify.profile'); } catch (e) { /* storage blocked */ }   // name and Gmail older versions kept
@@ -77,6 +112,14 @@ async function checkSetup() {
     return;                                  // server unreachable: the page shows its own error
   }
   if (!SETUP.status.local) return;          // a hosted copy has no first-run setup
+  renderSetupBars();
+  if (location.hash === '#groq-key') {       // from the guide
+    history.replaceState(history.state, '', location.pathname + location.search);
+    openGroqKey(false);
+  } else if (!hasExtension() && !sessionStorageFlag('prepify.ext.asked')) openExtensionHelp(askForKey);
+  else askForKey();
+}
+function askForKey() {
   if (!SETUP.status.groq_key && !sessionStorageFlag('prepify.groq.asked')) openGroqKey(true);
 }
 

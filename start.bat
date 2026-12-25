@@ -2,7 +2,7 @@
 rem Starts Prepify with Python. The first run installs what it needs into .venv, in this folder only.
 title Prepify
 cd /d "%~dp0"
-if not exist app.py goto notfound
+if not exist src\app.py goto notfound
 
 set "PY="
 py -3 -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1 && set "PY=py -3"
@@ -20,7 +20,7 @@ echo Installing what Prepify needs...
 copy /y requirements.txt ".venv\installed.txt" >nul
 
 :run
-".venv\Scripts\python.exe" app.py
+".venv\Scripts\python.exe" src\app.py
 if errorlevel 1 pause
 exit /b
 

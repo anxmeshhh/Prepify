@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-PDF_JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'pdf.js')
+PDF_JS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'static', 'pdf.js')
 RUN = """
 const code = require('fs').readFileSync(process.argv[1], 'utf8');
 let tag;

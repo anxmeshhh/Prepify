@@ -26,4 +26,4 @@ if ! cmp -s requirements.txt .venv/installed.txt; then
   fi
   cp requirements.txt .venv/installed.txt
 fi
-exec .venv/bin/python app.py
+exec .venv/bin/python src/app.py

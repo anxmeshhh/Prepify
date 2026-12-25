@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 
 import app as prepify  # noqa: E402
 import setup_local as sl  # noqa: E402
@@ -115,3 +115,24 @@ def test_no_list_or_a_secret_key_records_nobody(monkeypatch):
 
 def test_the_built_in_key_is_only_ever_the_public_one():
     assert sl.SUPABASE_KEY == '' or sl.SUPABASE_KEY.startswith('sb_publishable_')
+
+
+# ---------- the setup guide ----------
+def test_the_guide_shows_this_computers_extension_folder_and_every_picture(local):
+    import re
+    page = local['client'].get('/guide').get_data(as_text=True)
+    assert os.path.join(prepify.HOME_DIR, 'extension') in page.replace('&#39;', "'").replace('&amp;', '&')
+    pictures = re.findall(r'<img src="(/static/[^"]+)"', page)
+    assert len(pictures) == 4 and all(local['client'].get(p).status_code == 200 for p in pictures)
+    assert 'https://console.groq.com/keys' in page and 'Not added (only the AI features need it)' in page
+
+
+def test_the_guide_says_the_key_is_added_without_showing_it(local, monkeypatch):
+    monkeypatch.setenv('GROQ_API_KEY', 'gsk_' + 'a' * 40)
+    page = local['client'].get('/guide').get_data(as_text=True)
+    assert 'Change your key' in page and 'gsk_aaa' not in page
+
+
+def test_a_hosted_copy_does_not_show_its_folders(local, monkeypatch):
+    monkeypatch.setattr(prepify, 'PUBLIC_URL', 'https://prepify.example.com')
+    assert prepify.HOME_DIR not in local['client'].get('/guide').get_data(as_text=True)

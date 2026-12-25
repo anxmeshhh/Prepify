@@ -339,10 +339,11 @@ async function loadAuth() {
 }
 
 const GITHUB_LINK = `<a class="btn small icon" href="https://github.com/anxmeshhh/Prepify" target="_blank" rel="noopener noreferrer" aria-label="Prepify on GitHub (opens a new tab)" title="Prepify on GitHub"><svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>`;
+const GUIDE_LINK = '<a class="btn small" href="/guide" target="_blank" rel="noopener" title="How to add the extension and the Groq key">Guide</a>';
 
 function renderAuth() {
   $$('[data-auth]').forEach(el => {
-    el.innerHTML = GITHUB_LINK + (auth.user
+    el.innerHTML = GITHUB_LINK + GUIDE_LINK + (auth.user
       ? `<span class="user" title="${esc(auth.user.email)}">${esc(auth.user.name)}</span><button class="btn small danger" data-signout title="Signing out erases your saved prep from this browser">Sign out</button>`
       : `<span class="guest-tag">Guest</span><button class="btn small" data-signin>Sign in</button>`);
   });
@@ -540,7 +541,7 @@ function pullSources(company, sites = PULLABLE) {
   const viaExtension = sites.filter(s => !viaServer.includes(s));
   viaServer.forEach(s => pullFromServer(company, s));
   if (!viaExtension.length) return;
-  if (!hasExtension()) { showExtensionNotice(); return; }
+  if (!hasExtension()) { openExtensionHelp(); return; }
   viaExtension.forEach(site => { pulls[pullKey(company, site)] = { status: 'working', at: Date.now(), step: LOCATED_SITES.includes(site) ? 'finding the company page' : 'starting' }; });
   refreshBoxes();
   setTimeout(expirePulls, PULL_STALE_MS + 1000);
@@ -656,16 +657,6 @@ function askOfficialLink(company, why = null, tried = null) {
     pullFromServer(company, 'Official');
   };
   setTimeout(() => $('#official-url').focus(), 0);
-}
-
-function showExtensionNotice() {
-  if ($('#ext-notice')) return;
-  $('#report').insertAdjacentHTML('afterbegin', `
-    <div class="notice" id="ext-notice">
-      <b>Prepify Capture extension not detected.</b> It reads the sites with your own signed-in Chrome.
-      Load it from <code>chrome://extensions</code> → Developer mode → Load unpacked → the <code>extension</code> folder,
-      then reload this page.
-    </div>`);
 }
 
 window.addEventListener('message', (e) => {
@@ -2007,7 +1998,6 @@ function renderPanel(name, d) {
     ${aiPanelHtml()}
     <section class="section">
       <h2>Your saved prep</h2>
-      ${hasExtension() ? '' : '<p class="note warn">The Prepify Capture extension isn\'t connected, so sources can\'t be pulled.</p>'}
       <p class="note">Saved in this browser, on this computer, until you delete it or sign out. None of it is stored on a server.</p>
       <div class="actions">
         <button class="btn small" id="panel-check">Run source check</button>
