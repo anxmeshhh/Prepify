@@ -11,6 +11,22 @@
 - **Job description check:** paste a job description to see its skills, likely rounds and a prep plan.
 - **AI help (optional):** model answers, practice feedback and mock interviews.
 
+## See inside
+
+These pictures use made-up sample data.
+
+**Results:** every site in its own box, with what it gave, and the interview rounds below.
+
+![Results page with one box per site and the interview rounds](docs/results.png)
+
+**Questions:** repeats are merged, with answers and filters.
+
+![List of interview questions with answers and filters](docs/questions.png)
+
+**Job description:** paste one to see the key facts, skills to focus on and likely rounds.
+
+![Job description page with key facts, skills and likely rounds](docs/job-description.png)
+
 ## Why you can trust it
 
 - 🔓 **Open source:** all the code is here for anyone to read.
@@ -72,13 +88,28 @@ Your key is like a password: don't share it. Prepify saves it only on your compu
 
 The extension is what brings questions from the sites into Prepify.
 
-1. In Chrome, type `chrome://extensions` in the address bar and press Enter.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** (top left).
-4. Choose the `extension` folder. If you use `Prepify.exe`, pick the one inside `desktop_app`.
-5. Go back to the Prepify tab and reload it.
+**1.** In Chrome, type `chrome://extensions` in the address bar and press Enter. Then turn on **Developer mode** (top right).
 
-✅ **It worked if** **Prepify Capture** is in your list of extensions.
+![Arrow pointing to the Developer mode switch at the top right](docs/extension-1.png)
+
+**2.** Click **Load unpacked** (top left).
+
+![Arrow pointing to the Load unpacked button at the top left](docs/extension-2.png)
+
+A window opens. Go to your Prepify folder, choose the `extension` folder and click **Select Folder**:
+
+```text
+Your Prepify folder
+├── desktop_app
+│   └── extension   ⬅️ choose this one if you use Prepify.exe
+└── extension       ⬅️ choose this one if you use start.bat or start.sh
+```
+
+**3.** **Prepify Capture** appears in your list. Go back to the Prepify tab and reload it.
+
+![Arrow pointing to Prepify Capture in the list of extensions](docs/extension-3.png)
+
+✅ **It worked if** Prepify Capture is there and its switch is on.
 
 ### Step 5: Sign in with Google
 
@@ -135,6 +166,10 @@ Start Prepify the same way as in step 2. Your saved companies are on the home pa
 - With AI assist on, your searches, pulled questions and job descriptions go to Groq. Your resume goes only for the AI resume match, and a practice answer only when you ask for feedback on it.
 
 No app can promise perfect security. If you find a problem, please tell the developer privately instead of posting the details in public.
+
+## Coming next
+
+**Planned for 31 January 2027:** new sources for previously asked online assessment (OA) questions, company by company, connected through the Prepify extension.
 
 ## For developers
 
